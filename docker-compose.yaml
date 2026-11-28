@@ -1,0 +1,18 @@
+# Deployment with Coolify ("Docker Compose" build pack).
+# The image is built and published by .github/workflows/image.yml.
+services:
+  dart-scorer:
+    image: ghcr.io/monolithoid/dart-scorer:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      # Coolify generates the domain and routes it to port 8000.
+      - SERVICE_FQDN_DARTSCORER_8000
+      - DATA_DIR=/data
+    expose:
+      - "8000"
+    volumes:
+      - dart-scorer-data:/data
+
+volumes:
+  dart-scorer-data:
