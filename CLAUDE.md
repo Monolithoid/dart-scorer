@@ -18,4 +18,4 @@ Web app scoring steel-tip darts from one webcam.
 ## Checks
 
 - `cd server && .venv/bin/pytest`
-- `cd web && npm run build`
+- `cd web && npm test && npm run build`
