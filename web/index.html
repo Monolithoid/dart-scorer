@@ -4,11 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dart Scorer</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <main>
       <h1>Dart Scorer</h1>
-      <p id="status">Checking server…</p>
+      <p id="server">Checking server…</p>
+      <div class="controls">
+        <button id="start" type="button">Start camera</button>
+        <select id="camera" aria-label="Camera" hidden></select>
+        <button id="calibrate" type="button" disabled>Calibrate</button>
+        <button id="undo" type="button" disabled>Undo point</button>
+        <button id="cancel" type="button" disabled>Cancel</button>
+      </div>
+      <p id="status" role="status">The image stays in your browser.</p>
+      <div class="images">
+        <canvas id="frame" width="640" height="360" aria-label="Camera image"></canvas>
+        <canvas id="view" aria-label="Rectified view of the board" hidden></canvas>
+      </div>
+      <canvas id="loupe" width="240" height="240" hidden></canvas>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
