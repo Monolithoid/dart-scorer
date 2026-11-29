@@ -19,6 +19,11 @@ jobs:
           python-version: "3.14"
       - run: pip install -r requirements-dev.txt && pytest
         working-directory: server
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: npm ci && npm test && npm run build
+        working-directory: web
 
   image:
     needs: test
