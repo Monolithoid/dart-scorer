@@ -9,6 +9,8 @@ services:
       # Coolify generates the domain and routes it to port 8000.
       - SERVICE_FQDN_DARTSCORER_8000
       - DATA_DIR=/data
+      # Listed here so that Coolify shows it among the environment variables.
+      - DATA_PATH=${DATA_PATH:-/var/lib/dart-scorer}
     expose:
       - "8000"
     volumes:
