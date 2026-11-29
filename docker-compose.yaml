@@ -12,7 +12,5 @@ services:
     expose:
       - "8000"
     volumes:
-      - dart-scorer-data:/data
-
-volumes:
-  dart-scorer-data:
+      # Host directory holding the data; it must be writable by UID 10001.
+      - ${DATA_PATH:-/var/lib/dart-scorer}:/data

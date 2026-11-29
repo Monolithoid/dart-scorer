@@ -33,9 +33,19 @@ Vite forwards `/api` to the server on port 8000.
 2. Once, after the first build: make the GitHub package public.
 3. In Coolify, create a resource from this repository with the **Docker Compose**
    build pack (`/docker-compose.yaml`).
-4. Set the domain on the `dart-scorer` service (HTTPS is required for the webcam),
+4. Create the data directory on the server, writable by the container user:
+
+   ```bash
+   sudo mkdir -p /var/lib/dart-scorer
+   sudo chown 10001 /var/lib/dart-scorer
+   ```
+
+5. Set the domain on the `dart-scorer` service (HTTPS is required for the webcam),
    then deploy.
 
-Set `IMAGE_TAG` to deploy a version other than `latest`.
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATA_PATH` | `/var/lib/dart-scorer` | Data directory on the server (use it in step 4) |
+| `IMAGE_TAG` | `latest` | Image version to deploy |
 
 There is no authentication yet: do not add an API key to a public deployment.
