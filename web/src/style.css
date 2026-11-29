@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 90rem;
+  padding: 1rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.images canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+#frame {
+  flex: 3 1 30rem;
+  min-width: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#view {
+  flex: 2 1 20rem;
+  min-width: 0;
+}
+
+#loupe {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  border: 2px solid #ff2d95;
+  background: #000;
+  pointer-events: none;
+}
+
+#loupe.left {
+  right: auto;
+  left: 1rem;
+}
+
+[hidden] {
+  display: none !important;
+}

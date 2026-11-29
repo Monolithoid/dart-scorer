@@ -2,7 +2,7 @@
 
 A web app that scores steel-tip darts from a single webcam.
 
-Status: skeleton. Scoring is not implemented yet.
+Status: camera and calibration work. Dart detection and scoring come next.
 
 ## Development
 
