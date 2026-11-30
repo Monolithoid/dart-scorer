@@ -13,6 +13,14 @@ export interface SavedCalibration {
   width: number;
   height: number;
   clicks: Point[];
+  /** Darts clicked on to show how they lean in this camera's image. */
+  darts: DartClick[];
+}
+
+/** The two ends of a planted dart, in camera pixels. */
+export interface DartClick {
+  tip: Point;
+  tail: Point;
 }
 
 export function saveCalibration(calibration: SavedCalibration): void {
@@ -33,7 +41,8 @@ export function loadCalibration(
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as SavedCalibration | null;
     const matches =
       saved?.camera === camera && saved.width === width && saved.height === height;
-    return matches && Array.isArray(saved.clicks) ? saved : null;
+    if (!matches || !Array.isArray(saved.clicks)) return null;
+    return { ...saved, darts: Array.isArray(saved.darts) ? saved.darts : [] };
   } catch {
     return null;
   }

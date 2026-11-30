@@ -4,6 +4,10 @@ A web app that scores steel-tip darts from a single webcam.
 
 Status: camera and calibration work. Dart detection and scoring come next.
 
+**Capture** downloads one JSON file with the full camera image, the rectified
+view and the calibration. These files may show the room: keep them out of the
+repository.
+
 ## Development
 
 Server (Python 3.12+):
