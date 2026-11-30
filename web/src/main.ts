@@ -39,8 +39,10 @@ let still: ImageData | null = null;
 /** Sampling map of the current calibration. */
 let map: Float32Array | null = null;
 const viewPixels = viewContext.createImageData(VIEW_SIZE, VIEW_SIZE);
-/** Number of the latest camera start; older ones still pending are dropped. */
-let startCount = 0;
+/** Bumped by every camera stop; a start still pending from before is dropped. */
+let generation = 0;
+/** Whether the camera is running or being started. */
+let cameraOn = false;
 
 async function startCamera(deviceId?: string): Promise<void> {
   if (!navigator.mediaDevices) {
@@ -48,7 +50,8 @@ async function startCamera(deviceId?: string): Promise<void> {
     return;
   }
   stopCamera();
-  const start = ++startCount;
+  const start = generation;
+  setCameraOn(true);
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
@@ -57,16 +60,20 @@ async function startCamera(deviceId?: string): Promise<void> {
         height: { ideal: 1080 },
       },
     });
-    if (start !== startCount) {
+    if (start !== generation) {
       stopTracks(stream);
       return;
     }
     video.srcObject = stream;
     await video.play();
     await listCameras();
+    // Stopped while the camera was starting.
+    if (start !== generation) return;
   } catch (error) {
-    if (start !== startCount) return;
+    if (start !== generation) return;
     stopCamera();
+    // The chosen camera may be gone: the next start takes the default one.
+    cameraSelect.selectedIndex = -1;
     statusLine.textContent = `Camera unavailable: ${(error as Error).message}`;
     return;
   }
@@ -105,7 +112,15 @@ function stopTracks(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop());
 }
 
+function setCameraOn(on: boolean): void {
+  cameraOn = on;
+  startButton.textContent = on ? "Stop camera" : "Start camera";
+}
+
+/** Releases the camera, so that other applications can use it. */
 function stopCamera(): void {
+  generation++;
+  setCameraOn(false);
   stopTracks(video.srcObject as MediaStream | null);
   video.srcObject = null;
   endCalibration();
@@ -121,6 +136,7 @@ function endCalibration(): void {
 
 async function listCameras(): Promise<void> {
   const devices = await navigator.mediaDevices.enumerateDevices();
+  if (!video.srcObject) return;
   cameraSelect.replaceChildren(
     ...devices
       .filter((device) => device.kind === "videoinput")
@@ -245,8 +261,18 @@ async function checkServer(): Promise<void> {
   }
 }
 
-startButton.addEventListener("click", () => void startCamera());
-cameraSelect.addEventListener("change", () => void startCamera(cameraSelect.value));
+startButton.addEventListener("click", () => {
+  if (!cameraOn) {
+    void startCamera(cameraSelect.value);
+    return;
+  }
+  stopCamera();
+  cameraContext.clearRect(0, 0, cameraCanvas.width, cameraCanvas.height);
+  statusLine.textContent = "Camera stopped.";
+});
+cameraSelect.addEventListener("change", () => {
+  if (cameraOn) void startCamera(cameraSelect.value);
+});
 calibrateButton.addEventListener("click", startCalibration);
 undoButton.addEventListener("click", () => {
   clicks?.pop();
