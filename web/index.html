@@ -158,7 +158,7 @@
         </div>
       </section>
 
-      <section id="tab-admin" aria-label="Allowed accounts" hidden>
+      <section id="tab-admin" aria-label="Administration" hidden>
         <div class="card">
           <form id="allow" class="controls">
             <input id="allow-email" type="email" required maxlength="254" autocomplete="off"
@@ -168,6 +168,14 @@
           <p id="admin-status" class="banner" role="alert" hidden></p>
           <ul id="accounts" aria-label="Allowed accounts"></ul>
         </div>
+        <fieldset class="card">
+          <legend>LLM second opinion</legend>
+          <div class="controls">
+            <label>Model <select id="vision-model" disabled></select></label>
+            <label>Reasoning effort <select id="vision-effort" disabled></select></label>
+          </div>
+          <p id="vision-status" class="banner" role="status" hidden></p>
+        </fieldset>
       </section>
     </main>
     <footer id="server">Checking server…</footer>

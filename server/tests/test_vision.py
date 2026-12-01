@@ -7,7 +7,7 @@ import openai
 import pytest
 
 from app import vision
-from test_auth import ADMIN, browser, settings, signed_in  # noqa: F401 (fixture)
+from test_auth import ADMIN, PLAYER, browser, settings, signed_in  # noqa: F401 (fixture)
 
 JPEG = base64.b64encode(b"\xff\xd8\xff and the rest").decode()
 
@@ -15,7 +15,6 @@ JPEG = base64.b64encode(b"\xff\xd8\xff and the rest").decode()
 @pytest.fixture(autouse=True)
 def configured(monkeypatch):
     monkeypatch.setenv("VISION_API_KEY", "key")
-    monkeypatch.delenv("VISION_MODEL", raising=False)
 
 
 def model(monkeypatch, darts=(), status="completed", text=None, error=None) -> list[dict]:
@@ -68,12 +67,53 @@ def test_reads_the_darts(monkeypatch) -> None:
     assert schema["$defs"]["Dart"]["additionalProperties"] is False
 
 
-def test_model_is_a_setting(monkeypatch) -> None:
-    monkeypatch.setenv("VISION_MODEL", "gpt-6-luna")
+def choose(model_name: str, effort: str):
+    body = {"model": model_name, "effort": effort}
+    return signed_in(ADMIN).put("/api/admin/vision", json=body)
+
+
+def test_admin_chooses_the_model_and_effort(monkeypatch) -> None:
     calls = model(monkeypatch)
 
-    assert read().json()["darts"] == []
-    assert calls[0]["model"] == "gpt-6-luna"
+    assert read().json()["effort"] == ""
+    assert "reasoning" not in calls[0]
+    assert choose("gpt-6-luna", "low").status_code == 200
+    assert read().json()["effort"] == "low"
+    assert calls[1]["model"] == "gpt-6-luna"
+    assert calls[1]["reasoning"] == {"effort": "low"}
+
+
+def test_vision_settings(monkeypatch) -> None:
+    monkeypatch.delenv("VISION_API_KEY")
+    admin = signed_in(ADMIN)
+    initial = admin.get("/api/admin/vision").json()
+    assert (initial["model"], initial["effort"], initial["enabled"]) == ("gpt-6.2-astra", "", False)
+    assert initial["models"][0] == "gpt-6.2-astra"
+
+    saved = choose("gpt-6.2-sol", "high").json()
+
+    assert (saved["model"], saved["effort"]) == ("gpt-6.2-sol", "high")
+    assert admin.get("/api/vision").json()["model"] == "gpt-6.2-sol"
+
+
+@pytest.mark.parametrize(("name", "effort"), [("other", ""), ("gpt-6-luna", "huge")])
+def test_refuses_unknown_settings(name: str, effort: str) -> None:
+    assert choose(name, effort).status_code == 422
+
+
+def test_damaged_settings_fall_back_to_the_default(tmp_path) -> None:
+    (tmp_path / "vision.json").write_text("{")
+
+    assert signed_in(ADMIN).get("/api/admin/vision").json()["model"] == "gpt-6.2-astra"
+
+
+def test_only_admins_choose() -> None:
+    signed_in(ADMIN).post("/api/admin/accounts", json={"email": PLAYER})
+    body = {"model": "gpt-6-luna", "effort": "low"}
+
+    for client, status in ((browser(), 401), (signed_in(PLAYER), 403)):
+        assert client.get("/api/admin/vision").status_code == status
+        assert client.put("/api/admin/vision", json=body).status_code == status
 
 
 def test_status(monkeypatch) -> None:

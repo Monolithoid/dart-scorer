@@ -2,6 +2,7 @@
 
 import { adminPanel } from "./admin-panel";
 import { session, signOut } from "./session";
+import { visionSettings } from "./vision-settings";
 
 function element(selector: string): HTMLElement {
   return document.querySelector<HTMLElement>(selector)!;
@@ -17,7 +18,10 @@ async function start(): Promise<void> {
   });
   element('nav [data-tab="admin"]').hidden = !user.admin;
   element("#account").hidden = element("nav").hidden = element("main").hidden = false;
-  if (user.admin) adminPanel();
+  if (user.admin) {
+    adminPanel();
+    void visionSettings();
+  }
   // The app starts when its module is loaded.
   await import("./main");
 }

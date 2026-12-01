@@ -11,6 +11,8 @@ import { scoreLabel } from "./games/match";
 export interface Reading {
   darts: Score[];
   model: string;
+  /** Reasoning effort asked for; empty when the model chooses. */
+  effort: string;
   seconds: number;
   input_tokens: number;
   output_tokens: number;
@@ -18,9 +20,10 @@ export interface Reading {
 
 /** @param time when the image was taken: darts may have landed since. */
 export function describeReading(reading: Reading, time: string): string {
-  const { darts, model, seconds, input_tokens: input, output_tokens: output } = reading;
+  const { darts, model, effort, seconds, input_tokens: input, output_tokens: output } = reading;
+  const asked = effort ? `${model}, effort ${effort}` : model;
   const seen = darts.length ? darts.map(scoreLabel).join(" · ") : "no dart";
-  return `LLM reads on the ${time} image: ${seen} (${model}, ${seconds} s, ${input} + ${output} tokens)`;
+  return `LLM reads on the ${time} image: ${seen} (${asked}, ${seconds} s, ${input} + ${output} tokens)`;
 }
 
 function element<T extends HTMLElement>(selector: string): T {
