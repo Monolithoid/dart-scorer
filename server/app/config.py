@@ -19,14 +19,5 @@ def vision_api_key() -> str:
     return os.environ.get("VISION_API_KEY", "").strip()
 
 
-def vision_model() -> str:
-    return os.environ.get("VISION_MODEL", "").strip() or "gpt-6.2-astra"
-
-
-def vision_effort() -> str:
-    """Reasoning effort of the vision model; empty leaves it to the model."""
-    return os.environ.get("VISION_EFFORT", "").strip().lower()
-
-
 def data_dir() -> Path:
     return Path(os.environ.get("DATA_DIR") or Path(__file__).parents[2] / "data")

@@ -31,10 +31,9 @@ the rectified view leaves the browser; it may still show a little of what
 surrounds the board.
 
 Every allowed account can use it, without a quota, on the owner of the key's
-bill. `VISION_MODEL` picks the model (default `gpt-6.2-astra`).
-`VISION_EFFORT` sets its reasoning effort (`low`, `medium`, `high`…): a lower one
-should answer sooner, maybe less accurately. The values accepted depend on the
-model.
+bill. Administrators pick the model (default `gpt-6.2-astra`) and its reasoning
+effort in the **Admin** tab: a lower effort should answer sooner, maybe less
+accurately. The efforts accepted depend on the model.
 
 ## Development
 
@@ -74,7 +73,8 @@ Vite forwards `/api` to the server on port 8000.
    that manage the others.
 
 Administrators are always allowed. The accounts they add are kept in
-`accounts.json` in the data directory, next to `session.key`, which signs the
+`accounts.json` in the data directory, next to `vision.json` (the choice of the
+vision model) and `session.key`, which signs the
 session cookies (delete it to sign everybody out). Only Gmail and Google
 Workspace accounts are accepted.
 
@@ -103,5 +103,3 @@ Workspace accounts are accepted.
 | `GOOGLE_CLIENT_ID` | none | OAuth client ID |
 | `ADMIN_EMAILS` | none | Administrators, comma-separated |
 | `VISION_API_KEY` | none | OpenAI API key; empty turns the vision model off |
-| `VISION_MODEL` | `gpt-6.2-astra` | Vision model |
-| `VISION_EFFORT` | the model's | Reasoning effort of the vision model |

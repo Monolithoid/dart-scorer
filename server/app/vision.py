@@ -15,7 +15,7 @@ import openai
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import config
+from app import config, vision_settings
 from app.auth import current_user
 
 # Largest accepted image, in base64 characters: a JPEG of the view is far smaller.
@@ -107,8 +107,8 @@ def score(dart: Dart) -> Score:
 
 
 def ask(image: str) -> Reading:
-    model = config.vision_model()
-    effort = config.vision_effort()
+    settings = vision_settings.load()
+    model, effort = settings.model, settings.effort
     # No retry: the player waits, and can ask again.
     client = openai.OpenAI(
         api_key=config.vision_api_key(), timeout=TIMEOUT_SECONDS, max_retries=0
@@ -116,7 +116,6 @@ def ask(image: str) -> Reading:
     start = time.monotonic()
     response = client.responses.create(
         model=model,
-        # The accepted values depend on the model: the API refuses the others.
         **({"reasoning": {"effort": effort}} if effort else {}),
         max_output_tokens=MAX_TOKENS,
         # Not kept by the API for later retrieval.
@@ -164,7 +163,7 @@ def ask(image: str) -> Reading:
 
 @router.get("")
 def status() -> Status:
-    return Status(enabled=bool(config.vision_api_key()), model=config.vision_model())
+    return Status(enabled=bool(config.vision_api_key()), model=vision_settings.load().model)
 
 
 @router.post("")
