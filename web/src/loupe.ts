@@ -13,12 +13,14 @@ export function canvasPoint(canvas: HTMLCanvasElement, event: PointerEvent): Poi
   };
 }
 
+/** @param centre pixel of the source to magnify, by default the one under the pointer. */
 export function showLoupe(
   loupe: HTMLCanvasElement,
   source: HTMLCanvasElement,
   event: PointerEvent,
+  centre: Point = canvasPoint(source, event),
 ): void {
-  const { x, y } = canvasPoint(source, event);
+  const { x, y } = centre;
   const context = loupe.getContext("2d")!;
   const { width, height } = loupe;
   const sourceWidth = width / ZOOM;

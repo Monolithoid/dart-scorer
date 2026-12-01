@@ -4,12 +4,22 @@ import { RADIUS, SECTOR_DEGREES, SECTORS } from "./board";
 import type { Point } from "./homography";
 import { boardToView } from "./view";
 
-export function drawGrid(context: CanvasRenderingContext2D): void {
-  const centre = boardToView({ x: 0, y: 0 });
-  const toPixels = (mm: number) => boardToView({ x: mm, y: 0 }).x - centre.x;
+/** Straight segments making up each ring: enough to look round. */
+const RING_STEPS = 180;
+
+/**
+ * @param project moves each point of the outline, in view pixels; straight lines
+ *   must stay straight.
+ */
+export function drawGrid(
+  context: CanvasRenderingContext2D,
+  project: (point: Point) => Point = (point) => point,
+): void {
   const at = (radius: number, degrees: number) => {
     const radians = (degrees * Math.PI) / 180;
-    return boardToView({ x: radius * Math.sin(radians), y: -radius * Math.cos(radians) });
+    return project(
+      boardToView({ x: radius * Math.sin(radians), y: -radius * Math.cos(radians) }),
+    );
   };
 
   context.save();
@@ -17,7 +27,10 @@ export function drawGrid(context: CanvasRenderingContext2D): void {
   context.lineWidth = 1;
   for (const radius of Object.values(RADIUS)) {
     context.beginPath();
-    context.arc(centre.x, centre.y, toPixels(radius), 0, 2 * Math.PI);
+    for (let step = 0; step <= RING_STEPS; step++) {
+      const { x, y } = at(radius, (step * 360) / RING_STEPS);
+      context.lineTo(x, y);
+    }
     context.stroke();
   }
 
@@ -37,6 +50,22 @@ export function drawGrid(context: CanvasRenderingContext2D): void {
     const label = at(RADIUS.doubleOuter + 15, index * SECTOR_DEGREES);
     context.fillText(String(sector), label.x, label.y);
   });
+  context.restore();
+}
+
+/** Rings around the calibration points, to show that they can be dragged. */
+export function drawHandles(
+  context: CanvasRenderingContext2D,
+  handles: readonly Point[],
+): void {
+  context.save();
+  context.strokeStyle = "#ffc93c";
+  context.lineWidth = 3;
+  for (const { x, y } of handles) {
+    context.beginPath();
+    context.arc(x, y, 12, 0, 2 * Math.PI);
+    context.stroke();
+  }
   context.restore();
 }
 
