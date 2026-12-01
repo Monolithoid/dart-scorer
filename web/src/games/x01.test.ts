@@ -14,7 +14,7 @@ import {
   type Dart,
   type Match,
 } from "./match";
-import { playVolley, x01Rules } from "./x01";
+import { keepPlayed, playVolley, x01Rules } from "./x01";
 
 /** A dart in the 20 or the 3, at the radius of a ring. */
 function dart(sector: 20 | 3, radius: number): Dart {
@@ -142,5 +142,32 @@ describe("501 match", () => {
     const reopened = reopenVolley(played);
     expect(reopened.current).toEqual([T20]);
     expect(doubleOut(reopened)).toMatchObject({ player: 0, scores: ["501", "501"] });
+  });
+});
+
+describe("changing double out during a match", () => {
+  // 501 − 180 − 180 leaves 141.
+  const toOneFortyOne = [[T20, T20, T20], [T20, T20, T20]];
+
+  it("leaves validated volleys as they were played", () => {
+    // 141 − 60 − 60 − 20 leaves 1: a bust under double out only.
+    const match = { players: ["Ann"], volleys: [...toOneFortyOne, [T20, T20, S20]], current: [] };
+    expect(x01Rules(true)(match).scores).toEqual(["141"]);
+    expect(x01Rules(false)(match).scores).toEqual(["1"]);
+    expect(x01Rules(false, keepPlayed(true, [], 3))(match).scores).toEqual(["141"]);
+  });
+
+  it("applies to the current volley", () => {
+    // 141 − 60 − 60 leaves 21; a single 20 leaves 1, a bust under double out.
+    const match = { players: ["Ann"], volleys: toOneFortyOne, current: [T20, T20, S20] };
+    expect(x01Rules(true)(match).message).toBe("Bust: back to 141");
+    expect(x01Rules(false, keepPlayed(true, [], 2))(match).message).toBe("1 left");
+  });
+});
+
+describe("keepPlayed", () => {
+  it("records the old setting for volleys not recorded yet", () => {
+    expect(keepPlayed(true, [], 2)).toEqual([true, true]);
+    expect(keepPlayed(false, [true], 3)).toEqual([true, false, false]);
   });
 });

@@ -7,7 +7,8 @@ import { tugRules, type Team } from "./tug";
 import { x01Rules } from "./x01";
 
 export type SavedMatch = { match: Match } & (
-  | { game: "501"; doubleOut: boolean }
+  /** `played` keeps the setting of the volleys validated before it was changed. */
+  | { game: "501"; doubleOut: boolean; played?: boolean[] }
   | { game: "clock" }
   /** `sectors` fills up during the draft, one player at a time. */
   | { game: "killer"; sectors: number[] }
@@ -26,7 +27,7 @@ export function isDrafting(
 export function rulesOf(saved: SavedMatch): Rules {
   switch (saved.game) {
     case "501":
-      return x01Rules(saved.doubleOut);
+      return x01Rules(saved.doubleOut, saved.played);
     case "killer":
       return killerRules(saved.sectors);
     case "clock":

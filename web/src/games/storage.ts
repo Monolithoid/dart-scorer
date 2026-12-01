@@ -47,7 +47,14 @@ export function parseMatch(text: string | null): SavedMatch | null {
 
 /** Whether the settings of the game are sound. */
 function isSetUp(saved: SavedMatch): boolean {
-  if (saved.game === "501") return typeof saved.doubleOut === "boolean";
+  if (saved.game === "501") {
+    const { doubleOut, played = [] } = saved;
+    return (
+      typeof doubleOut === "boolean" &&
+      Array.isArray(played) &&
+      played.every((setting) => typeof setting === "boolean")
+    );
+  }
   if (saved.game === "clock") return true;
   if (saved.game === "tug") {
     const { teams, first, match } = saved;

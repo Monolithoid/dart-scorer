@@ -34,14 +34,29 @@ export function playVolley(
   return { status: "open", remaining, used: darts.length };
 }
 
-/** @param doubleOut whether the last dart must be a double or the bull. */
-export function x01Rules(doubleOut: boolean): Rules {
+/**
+ * The settings of the validated volleys once double out becomes other than
+ * `doubleOut` after `volleys` of them: those keep what they were played under.
+ */
+export function keepPlayed(
+  doubleOut: boolean,
+  played: readonly boolean[],
+  volleys: number,
+): boolean[] {
+  return Array.from({ length: volleys }, (_, i) => played[i] ?? doubleOut);
+}
+
+/**
+ * @param doubleOut whether the last dart must be a double or the bull.
+ * @param played the same for the first volleys, if it was different then.
+ */
+export function x01Rules(doubleOut: boolean, played: readonly boolean[] = []): Rules {
   return ({ players, volleys, current }) => {
     const remaining = players.map(() => START_SCORE);
     let winner: number | null = null;
     for (const [index, darts] of volleys.entries()) {
       const player = index % players.length;
-      const result = playVolley(remaining[player], darts, doubleOut);
+      const result = playVolley(remaining[player], darts, played[index] ?? doubleOut);
       remaining[player] = result.remaining;
       if (result.status === "won") {
         winner = player;

@@ -89,9 +89,6 @@
               <input id="new-player" type="text" maxlength="20" autocomplete="off"
                 aria-label="New player name" placeholder="New player" />
               <button id="add-player" type="button">Add</button>
-              <label id="double-out-label" class="check">
-                <input id="double-out" type="checkbox" checked /> Double out
-              </label>
             </div>
             <p id="no-players" class="group">No players yet: add the first one.</p>
             <ul id="roster"></ul>
@@ -121,12 +118,17 @@
               <div id="darts"></div>
               <div class="actions">
                 <button id="random-sector" class="go wide" type="button" hidden>Random sector</button>
-                <button id="next-volley" class="go wide" type="button">Next volley</button>
+                <button id="next-volley" class="go wide" type="button" aria-keyshortcuts="Space">
+                  Next volley <kbd aria-hidden="true">Space</kbd>
+                </button>
                 <button id="miss" type="button">Miss</button>
                 <button id="remove-dart" type="button">Remove dart</button>
                 <button id="reopen-volley" type="button">Previous volley</button>
                 <button id="end-game" class="danger" type="button">End game</button>
               </div>
+              <label id="double-out-label" class="check" hidden>
+                <input id="double-out" type="checkbox" checked /> Finish on a double (double out)
+              </label>
               <div class="detection">
                 <label class="check">
                   <input id="auto-detect" type="checkbox" /> Auto detection (experimental)
