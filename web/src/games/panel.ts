@@ -44,6 +44,13 @@ export interface GamePanel {
   watch(view: Pixels, leans: readonly Lean[]): void;
   /** To call when the camera or its calibration changes. */
   restartDetection(): void;
+  /**
+   * Enters darts read by someone else in the volley, only if it is still empty:
+   * what the player entered is never replaced. Nothing is entered while auto
+   * detection is on, which would count the same darts again.
+   * @returns how many were entered.
+   */
+  fill(darts: readonly Dart[]): number;
 }
 
 const DETECTION_MESSAGES: Record<DetectorState, string> = {
@@ -450,6 +457,16 @@ export function gamePanel(
   return {
     active: () => saved !== null,
     restartDetection,
+    fill(read) {
+      if (!saved || isDrafting(saved) || aiming || autoDetect.checked) return 0;
+      const { match } = saved;
+      if (match.current.length || !read.length || !canAddDart(match, rules())) return 0;
+      selected = null;
+      // A dart after a bust or a winning one is left out.
+      const filled = read.reduce((next, dart) => addDart(next, dart, rules()), match);
+      update(filled);
+      return filled.current.length;
+    },
     watch(image, leans) {
       // While a dart is placed by hand, detection waits: nothing gets lost.
       if (!saved || !autoDetect.checked || aiming) return;

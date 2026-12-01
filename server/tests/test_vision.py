@@ -53,9 +53,9 @@ def test_reads_the_darts(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json()["darts"] == [
-        {"ring": "triple", "sector": 14, "points": 42},
-        {"ring": "outer-bull", "sector": None, "points": 25},
-        {"ring": "single", "sector": 2, "points": 2},
+        {"ring": "triple", "sector": 14, "points": 42, "tip": None, "tail": None},
+        {"ring": "outer-bull", "sector": None, "points": 25, "tip": None, "tail": None},
+        {"ring": "single", "sector": 2, "points": 2, "tip": None, "tail": None},
     ]
     assert response.json()["input_tokens"] == 1000
     assert calls[0]["model"] == "gpt-6.2-astra"
@@ -67,8 +67,8 @@ def test_reads_the_darts(monkeypatch) -> None:
     assert schema["$defs"]["Dart"]["additionalProperties"] is False
 
 
-def choose(model_name: str, effort: str):
-    body = {"model": model_name, "effort": effort}
+def choose(model_name: str, effort: str, positions: bool = False):
+    body = {"model": model_name, "effort": effort, "positions": positions}
     return signed_in(ADMIN).put("/api/admin/vision", json=body)
 
 
@@ -81,6 +81,31 @@ def test_admin_chooses_the_model_and_effort(monkeypatch) -> None:
     assert read().json()["effort"] == "low"
     assert calls[1]["model"] == "gpt-6-luna"
     assert calls[1]["reasoning"] == {"effort": "low"}
+
+
+def test_positions_are_an_option(monkeypatch) -> None:
+    placed = {"tip_x": 600, "tip_y": 375, "tail_x": 740, "tail_y": 801}
+    text = json.dumps({"darts": [{"ring": "triple", "sector": 6, **placed}]})
+    calls = model(monkeypatch, text=text)
+    choose("gpt-6-luna", "low", positions=True)
+
+    dart = read().json()["darts"][0]
+
+    assert dart["tip"] == {"x": 600, "y": 375}
+    # Outside the image.
+    assert dart["tail"] is None
+    assert "tip_x" in calls[0]["input"][0]["content"][1]["text"]
+    schema = calls[0]["text"]["format"]["schema"]
+    placed_dart = schema["$defs"]["PlacedDart"]
+    assert placed_dart["additionalProperties"] is False
+    assert set(placed_dart["required"]) == {"ring", "sector", *placed}
+
+
+def test_no_positions_by_default(monkeypatch) -> None:
+    calls = model(monkeypatch, [("single", 5)])
+
+    assert read().json()["darts"][0]["tip"] is None
+    assert "tip_x" not in calls[0]["input"][0]["content"][1]["text"]
 
 
 def test_vision_settings(monkeypatch) -> None:

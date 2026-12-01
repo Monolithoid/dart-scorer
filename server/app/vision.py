@@ -1,8 +1,8 @@
-"""A second opinion on the board, asked to a vision model (OpenAI).
+"""The board read by a vision model (OpenAI), on request.
 
 Off unless VISION_API_KEY is set. The browser sends the rectified view of the
-board; the model says what each dart scores. Nothing is stored, and the answer
-changes no score: the player compares it with the darts entered.
+board; the model says what each dart scores, and on request where it is. Nothing
+is stored: the player checks the darts that the page enters from the answer.
 """
 
 import base64
@@ -23,6 +23,8 @@ MAX_IMAGE = 2_000_000
 TIMEOUT_SECONDS = 60.0
 # Includes the reasoning of the model, not only its short answer.
 MAX_TOKENS = 16000
+# Side of the rectified view in pixels, as in the prompt.
+VIEW_SIZE = 800
 
 # The geometry of the view: see web/src/view.ts and web/src/board.ts.
 PROMPT = """\
@@ -47,6 +49,14 @@ flight or a shadow is.
 Report one entry per dart you can actually see, at most three, and none for an
 empty board. Do not guess darts that are not visible. For the bull, the outer
 bull and a miss, the sector is 0."""
+
+# Added to the prompt when positions are wanted.
+POSITIONS_PROMPT = """
+
+For each dart also give two positions in image pixels: tip_x and tip_y, where the
+point enters the board, even if you have to estimate it behind the barrel; and
+tail_x and tail_y, the back end of the dart (its flight) as it appears in the
+image."""
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/vision", dependencies=[Depends(current_user)])
@@ -79,10 +89,34 @@ class Darts(BaseModel):
     darts: list[Dart]
 
 
+class PlacedDart(Dart):
+    tip_x: int
+    tip_y: int
+    tail_x: int
+    tail_y: int
+
+
+class PlacedDarts(BaseModel):
+    """The answer asked for when positions are wanted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    darts: list[PlacedDart]
+
+
+class Point(BaseModel):
+    # In view pixels.
+    x: int
+    y: int
+
+
 class Score(BaseModel):
     ring: str
     sector: int | None
     points: int
+    # Absent when not asked for, or outside the image.
+    tip: Point | None = None
+    tail: Point | None = None
 
 
 class Reading(BaseModel):
@@ -95,20 +129,34 @@ class Reading(BaseModel):
     output_tokens: int
 
 
+def point(x: int, y: int) -> Point | None:
+    """A position of the answer, if it falls in the image."""
+    return Point(x=x, y=y) if 0 <= x <= VIEW_SIZE and 0 <= y <= VIEW_SIZE else None
+
+
 def score(dart: Dart) -> Score:
     """The score of a dart of the answer; ValueError if it makes no sense."""
+    places = {}
+    if isinstance(dart, PlacedDart):
+        places = {
+            "tip": point(dart.tip_x, dart.tip_y),
+            "tail": point(dart.tail_x, dart.tail_y),
+        }
     fixed = {"bull": 50, "outer-bull": 25, "miss": 0}
     if dart.ring in fixed:
-        return Score(ring=dart.ring, sector=None, points=fixed[dart.ring])
+        return Score(ring=dart.ring, sector=None, points=fixed[dart.ring], **places)
     if not 1 <= dart.sector <= 20:
         raise ValueError(f"No sector {dart.sector}")
     factor = {"single": 1, "double": 2, "triple": 3}[dart.ring]
-    return Score(ring=dart.ring, sector=dart.sector, points=factor * dart.sector)
+    points = factor * dart.sector
+    return Score(ring=dart.ring, sector=dart.sector, points=points, **places)
 
 
 def ask(image: str) -> Reading:
     settings = vision_settings.load()
     model, effort = settings.model, settings.effort
+    asked = PlacedDarts if settings.positions else Darts
+    prompt = PROMPT + POSITIONS_PROMPT if settings.positions else PROMPT
     # No retry: the player waits, and can ask again.
     client = openai.OpenAI(
         api_key=config.vision_api_key(), timeout=TIMEOUT_SECONDS, max_retries=0
@@ -130,7 +178,7 @@ def ask(image: str) -> Reading:
                         # Not reduced: the prompt gives positions in pixels.
                         "detail": "high",
                     },
-                    {"type": "input_text", "text": PROMPT},
+                    {"type": "input_text", "text": prompt},
                 ],
             }
         ],
@@ -138,7 +186,7 @@ def ask(image: str) -> Reading:
             "format": {
                 "type": "json_schema",
                 "name": "darts",
-                "schema": Darts.model_json_schema(),
+                "schema": asked.model_json_schema(),
                 "strict": True,
             }
         },
@@ -148,7 +196,7 @@ def ask(image: str) -> Reading:
     if response.status != "completed":
         raise ValueError(f"Status {response.status}, {response.incomplete_details}")
     # Empty after a refusal, which is then rejected as any other text.
-    answer = Darts.model_validate_json(response.output_text)
+    answer = asked.model_validate_json(response.output_text)
     if len(answer.darts) > 3:
         raise ValueError(f"{len(answer.darts)} darts")
     return Reading(

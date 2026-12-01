@@ -1,15 +1,16 @@
 /**
- * What a vision model reads on the board, shown for comparison with the darts
- * entered: it changes no score. Offered only if the server has a model, and
- * asked only on request.
+ * The board read by a vision model, on request: the answer is shown, and entered
+ * in the volley if it is still empty, for the player to check and correct.
+ * Offered only if the server has a model.
  */
 
 import { api } from "./api";
-import type { Score } from "./board";
+import type { GamePanel } from "./games/panel";
 import { scoreLabel } from "./games/match";
+import { drawReadDarts, enteredDart, tipAgrees, type ReadDart } from "./llm-darts";
 
 export interface Reading {
-  darts: Score[];
+  darts: ReadDart[];
   model: string;
   /** Reasoning effort asked for; empty when the model chooses. */
   effort: string;
@@ -23,26 +24,34 @@ export function describeReading(reading: Reading, time: string): string {
   const { darts, model, effort, seconds, input_tokens: input, output_tokens: output } = reading;
   const asked = effort ? `${model}, effort ${effort}` : model;
   const seen = darts.length ? darts.map(scoreLabel).join(" · ") : "no dart";
-  return `LLM reads on the ${time} image: ${seen} (${asked}, ${seconds} s, ${input} + ${output} tokens)`;
+  const placed = darts.filter((dart) => dart.tip);
+  const positions = placed.length
+    ? ` Tips inside the zone read: ${placed.filter(tipAgrees).length} of ${darts.length}.`
+    : "";
+  return `LLM reads on the ${time} image: ${seen} (${asked}, ${seconds} s, ${input} + ${output} tokens).${positions}`;
 }
 
 function element<T extends HTMLElement>(selector: string): T {
   return document.querySelector<T>(selector)!;
 }
 
+export interface LlmReading {
+  /** Draws over the board view the positions of the last answer. */
+  draw(context: CanvasRenderingContext2D): void;
+  /** Forgets the answer: to call when the camera or its calibration changes. */
+  clear(): void;
+}
+
 /** @param viewImage the rectified view as a base64 JPEG; null without a camera. */
-export async function secondOpinion(viewImage: () => string | null): Promise<void> {
-  try {
-    if (!(await api<{ enabled: boolean }>("/vision")).enabled) return;
-  } catch {
-    return;
-  }
+export function llmReading(viewImage: () => string | null, game: GamePanel): LlmReading {
   const panel = element("#opinion");
   const toggle = element<HTMLInputElement>("#ask-llm-on");
   const button = element<HTMLButtonElement>("#ask-llm");
   const answer = element("#llm-answer");
   /** Bumped when the answer on screen, or awaited, no longer applies. */
   let asked = 0;
+  /** Darts of the answer on screen. */
+  let read: ReadDart[] = [];
 
   function show(text: string): void {
     answer.textContent = text;
@@ -51,6 +60,7 @@ export async function secondOpinion(viewImage: () => string | null): Promise<voi
 
   function clear(): void {
     asked++;
+    read = [];
     button.disabled = false;
     show("");
   }
@@ -66,15 +76,26 @@ export async function secondOpinion(viewImage: () => string | null): Promise<voi
     button.disabled = true;
     show("Asking the LLM…");
     const time = new Date().toLocaleTimeString("en-GB");
-    let text: string;
+    let reading: Reading;
     try {
-      text = describeReading(await api<Reading>("/vision", "POST", { image }), time);
+      reading = await api<Reading>("/vision", "POST", { image });
     } catch (error) {
-      text = (error as Error).message;
+      if (request !== asked) return;
+      button.disabled = false;
+      show((error as Error).message);
+      return;
     }
+    // The volley it was about is gone.
     if (request !== asked) return;
     button.disabled = false;
-    show(text);
+    read = reading.darts;
+    const entered = game.fill(read.map(enteredDart));
+    const outcome = !read.length
+      ? ""
+      : entered
+        ? ` ${entered} of ${read.length} entered: check each one.`
+        : " Not entered: it takes an empty volley and auto detection off.";
+    show(describeReading(reading, time) + outcome);
   }
 
   toggle.addEventListener("change", () => {
@@ -87,5 +108,10 @@ export async function secondOpinion(viewImage: () => string | null): Promise<voi
     element(id).addEventListener("click", clear);
   }
   element("#setup").addEventListener("submit", clear);
-  panel.hidden = false;
+  api<{ enabled: boolean }>("/vision").then(
+    ({ enabled }) => (panel.hidden = !enabled),
+    () => {},
+  );
+
+  return { draw: (context) => drawReadDarts(context, read), clear };
 }
