@@ -6,6 +6,7 @@ import { Detector, type DetectorState } from "../detection/detector";
 import { toGrey } from "../detection/image";
 import type { Lean } from "../detection/tip";
 import type { Point } from "../homography";
+import { showTab } from "../tabs";
 import { boardToView, viewToBoard } from "../view";
 import {
   addDart,
@@ -13,7 +14,6 @@ import {
   canReopenVolley,
   dartScore,
   DARTS_PER_VOLLEY,
-  MAX_PLAYERS,
   moveDart,
   newMatch,
   nextVolley,
@@ -24,6 +24,7 @@ import {
   type Match,
 } from "./match";
 import { draftSector, MIN_PLAYERS, randomSector } from "./killer";
+import { rosterPanel } from "./roster-panel";
 import { isDrafting, rulesOf, type SavedMatch } from "./setup";
 import { loadMatch, saveMatch } from "./storage";
 import { TEAM_NAMES } from "./tug";
@@ -70,18 +71,18 @@ export function gamePanel(
 ): GamePanel {
   const setup = element<HTMLFormElement>("#setup");
   const play = element<HTMLDivElement>("#play");
-  const gameSelect = element<HTMLSelectElement>("#game");
-  const countSelect = element<HTMLSelectElement>("#player-count");
-  const nameList = element<HTMLDivElement>("#names");
+  const noGame = element<HTMLDivElement>("#no-game");
+  const inProgress = element<HTMLParagraphElement>("#in-progress");
+  const rosterTitle = element<HTMLLegendElement>("#roster-title");
   const doubleOutLabel = element<HTMLLabelElement>("#double-out-label");
-  const teamsBox = element<HTMLDivElement>("#teams");
-  const teamFields = [...teamsBox.querySelectorAll("textarea")];
   const rope = element<HTMLOListElement>("#rope");
   const autoDetect = element<HTMLInputElement>("#auto-detect");
   const emptyButton = element<HTMLButtonElement>("#board-empty");
   const detectionLine = element<HTMLSpanElement>("#detection");
   const randomButton = element<HTMLButtonElement>("#random-sector");
   const doubleOut = element<HTMLInputElement>("#double-out");
+  const startGame = element<HTMLButtonElement>("#start-game");
+  const setupHint = element<HTMLParagraphElement>("#setup-hint");
   const scores = element<HTMLOListElement>("#scores");
   const darts = element<HTMLDivElement>("#darts");
   const message = element<HTMLParagraphElement>("#volley");
@@ -113,63 +114,61 @@ export function gamePanel(
 
   const rules = () => rulesOf(saved!);
 
-  /** One name field per player, keeping what was typed. */
-  function showNameFields(): void {
-    const count = Number(countSelect.value);
-    while (nameList.children.length > count) nameList.lastElementChild!.remove();
-    while (nameList.children.length < count) {
-      const input = document.createElement("input");
-      const label = `Player ${nameList.children.length + 1}`;
-      input.name = "player";
-      input.maxLength = 20;
-      input.placeholder = label;
-      input.setAttribute("aria-label", label);
-      nameList.append(input);
+  const chosenGame = () => new FormData(setup).get("game") as string;
+
+  /** Whether the match on screen has a winner. */
+  const isOver = () => !isDrafting(saved!) && rules()(saved!.match).winner !== null;
+
+  /** What is missing to start the chosen game, or an empty string. */
+  function missing(): string {
+    const { lineup, teams } = roster.roster();
+    if (chosenGame() === "tug") {
+      return teams.every((team) => team.length) ? "" : "Put at least one player in each team.";
     }
+    const min = chosenGame() === "killer" ? MIN_PLAYERS : 1;
+    if (lineup.length >= min) return "";
+    return `Pick at least ${min} player${min > 1 ? "s" : ""}, in throwing order.`;
   }
+
+  function showMissing(): void {
+    setupHint.textContent = missing();
+    setupHint.hidden = !setupHint.textContent;
+    startGame.disabled = !setupHint.hidden;
+  }
+
+  // Not there yet while the roster panel, which reports its first state, is made.
+  let ready = false;
+  const roster = rosterPanel(() => {
+    if (ready) showMissing();
+  });
+  ready = true;
 
   /** Adapts the setup form to the chosen game. */
   function showSetup(): void {
-    const killer = gameSelect.value === "killer";
-    const min = killer ? MIN_PLAYERS : 1;
-    const count = Math.max(min, Number(countSelect.value) || 2);
-    countSelect.replaceChildren(
-      ...Array.from({ length: MAX_PLAYERS - min + 1 }, (_, i) => {
-        const n = min + i;
-        return new Option(`${n} player${n > 1 ? "s" : ""}`, String(n));
-      }),
-    );
-    countSelect.value = String(count);
-    doubleOutLabel.hidden = gameSelect.value !== "501";
+    const game = chosenGame();
+    doubleOutLabel.hidden = game !== "501";
     // Tug of war is played by two teams of any size.
-    const tug = gameSelect.value === "tug";
-    countSelect.hidden = nameList.hidden = tug;
-    teamsBox.hidden = !tug;
-    showNameFields();
+    const tug = game === "tug";
+    rosterTitle.textContent = tug ? "Teams" : "Players";
+    roster.setTeamPlay(tug);
+    showMissing();
   }
 
   /** The match described by the setup form. */
   function chosenSetup(): SavedMatch {
-    if (gameSelect.value === "tug") {
-      // One member per line.
-      const members = (field: HTMLTextAreaElement) =>
-        field.value
-          .split("\n")
-          .map((name) => name.trim())
-          .filter(Boolean);
+    const game = chosenGame();
+    const { lineup, teams } = roster.roster();
+    if (game === "tug") {
       return {
         game: "tug",
-        teams: [members(teamFields[0]), members(teamFields[1])],
+        teams: [[...teams[0]], [...teams[1]]],
         first: Math.random() < 0.5 ? 0 : 1,
         match: newMatch([...TEAM_NAMES]),
       };
     }
-    const players = [...nameList.querySelectorAll("input")].map(
-      (input, i) => input.value.trim() || `Player ${i + 1}`,
-    );
-    const match = newMatch(players);
-    if (gameSelect.value === "clock") return { game: "clock", match };
-    return gameSelect.value === "killer"
+    const match = newMatch([...lineup]);
+    if (game === "clock") return { game: "clock", match };
+    return game === "killer"
       ? { game: "killer", sectors: [], match }
       : { game: "501", doubleOut: doubleOut.checked, match };
   }
@@ -204,6 +203,7 @@ export function gamePanel(
           item.append(detail);
         }
         item.classList.toggle("active", i === active);
+        if (i === active) item.setAttribute("aria-current", "true");
         return item;
       }),
     );
@@ -224,7 +224,8 @@ export function gamePanel(
   }
 
   function render(): void {
-    setup.hidden = saved !== null;
+    noGame.hidden = saved !== null;
+    inProgress.hidden = saved === null || isOver();
     play.hidden = saved === null;
     if (!saved) return;
     const { match } = saved;
@@ -357,16 +358,23 @@ export function gamePanel(
     });
   }
 
-  gameSelect.addEventListener("change", showSetup);
-  countSelect.addEventListener("change", showNameFields);
+  setup.addEventListener("change", (event) => {
+    if ((event.target as HTMLInputElement).name === "game") showSetup();
+  });
   setup.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (missing()) return;
+    if (saved && !isOver() && !confirm("Replace the game in progress? Its scores will be lost.")) {
+      return;
+    }
+    stopAiming();
     selected = null;
     draftError = "";
     saved = chosenSetup();
     update(saved.match);
     // Darts of the last game may still be on the board.
     detector.endVolley();
+    showTab("game");
   });
   autoDetect.addEventListener("change", restartDetection);
   emptyButton.addEventListener("click", () => {
@@ -399,13 +407,13 @@ export function gamePanel(
     update(reopenVolley(saved!.match));
   });
   endButton.addEventListener("click", () => {
-    const over = !isDrafting(saved!) && rules()(saved!.match).winner !== null;
-    if (!over && !confirm("End this game? Its scores will be lost.")) return;
+    if (!isOver() && !confirm("End this game? Its scores will be lost.")) return;
     saved = selected = null;
     stopAiming();
     saveMatch(null);
     render();
     redraw();
+    showTab("players");
   });
 
   showSetup();

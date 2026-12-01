@@ -2,6 +2,10 @@
 
 A web app that scores steel-tip darts from a single webcam.
 
+The page has three tabs: **Camera** (camera and calibration), **Players** (game,
+players and teams) and **Game** (the game in progress). Players are added once
+and kept in the browser; each game picks among them.
+
 Status: camera and calibration work, and Around the clock, Tug of war, 501 and
 Killer can be played by touching each dart on the board: a drawn
 one, or the view of a calibrated camera. Automatic dart

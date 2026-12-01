@@ -7,6 +7,7 @@ import type { Point } from "./homography";
 import { canvasPoint, showLoupe } from "./loupe";
 import { rectify, samplingMap } from "./rectify";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
+import { startTabs, type Tab } from "./tabs";
 import { VIEW_SIZE } from "./view";
 
 /** Delay between two refreshes of the rectified view. */
@@ -29,11 +30,17 @@ const noteInput = element<HTMLInputElement>("#note");
 const cameraSelect = element<HTMLSelectElement>("#camera");
 const cameraCanvas = element<HTMLCanvasElement>("#frame");
 const viewCanvas = element<HTMLCanvasElement>("#view");
+const previewCanvas = element<HTMLCanvasElement>("#preview");
 const loupeCanvas = element<HTMLCanvasElement>("#loupe");
+const cameraOffNote = element<HTMLParagraphElement>("#camera-off");
+const cameraTab = element<HTMLAnchorElement>('nav [data-tab="camera"]');
+const gameTab = element<HTMLAnchorElement>('nav [data-tab="game"]');
 
 const cameraContext = cameraCanvas.getContext("2d", { willReadFrequently: true })!;
 const viewContext = viewCanvas.getContext("2d")!;
 viewCanvas.width = viewCanvas.height = VIEW_SIZE;
+const previewContext = previewCanvas.getContext("2d")!;
+previewCanvas.width = previewCanvas.height = VIEW_SIZE;
 
 const video = document.createElement("video");
 video.muted = true;
@@ -103,7 +110,7 @@ function setUpFrame(): void {
   cameraCanvas.width = width;
   cameraCanvas.height = height;
   // Keeps the whole frame on screen, so that every point can be clicked.
-  cameraCanvas.style.maxWidth = `min(100%, calc((100vh - 19rem) * ${width / height}))`;
+  cameraCanvas.style.maxWidth = `min(100%, calc((100vh - 21rem) * ${width / height}))`;
 
   calibration = map = null;
   const saved = loadCalibration(videoTrack().label, width, height);
@@ -295,15 +302,20 @@ function capture(): void {
   statusLine.textContent = `Saved ${link.download}.`;
 }
 
+/** Paints the last rectified frame, with the outline of the board over it. */
+function drawRectified(context: CanvasRenderingContext2D): void {
+  context.putImageData(viewPixels, 0, 0);
+  drawGrid(context);
+  drawDarts(context, dartsInView(calibration!));
+}
+
 /**
- * Paints the board and what is drawn over it: the last rectified frame of a
+ * Paints the board of the game and what is drawn over it: the view of a
  * calibrated camera, otherwise a drawing of a board.
  */
 function drawView(): void {
   if (map) {
-    viewContext.putImageData(viewPixels, 0, 0);
-    drawGrid(viewContext);
-    drawDarts(viewContext, dartsInView(calibration!));
+    drawRectified(viewContext);
   } else {
     drawBoard(viewContext);
   }
@@ -321,11 +333,14 @@ function refresh(): void {
       game!.watch(viewPixels, dartsInView(calibration!));
     }
   }
-  // The whole screen is for the frame while points are picked on it.
-  viewCanvas.hidden = clicks !== null;
-  if (!viewCanvas.hidden) drawView();
-  // During a game the camera image gives way to its rectified view.
-  cameraCanvas.hidden = !video.srcObject || (game!.active() && clicks === null && map !== null);
+  drawView();
+  // The whole width is for the frame while points are picked on it.
+  previewCanvas.hidden = !map || clicks !== null;
+  if (!previewCanvas.hidden) drawRectified(previewContext);
+  cameraCanvas.hidden = !video.srcObject;
+  cameraOffNote.hidden = Boolean(video.srcObject);
+  cameraTab.dataset.state = !video.srcObject ? "off" : map ? "calibrated" : "uncalibrated";
+  gameTab.dataset.state = game!.active() ? "playing" : "off";
   setTimeout(refresh, REFRESH_MS);
 }
 
@@ -381,5 +396,12 @@ video.addEventListener("resize", () => {
   if (video.srcObject && frameReady && changed) setUpFrame();
 });
 
+/** Points can only be picked while their frame is on screen. */
+function leaveTab(tab: Tab): void {
+  if (tab !== "camera") cancelPicking();
+  loupeCanvas.hidden = true;
+}
+
+startTabs(game.active() ? "game" : "players", leaveTab);
 void checkServer();
 refresh();
