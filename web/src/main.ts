@@ -1,14 +1,15 @@
 import { calibrate, LANDMARKS } from "./calibration";
 import { captureFileName, captureRecord, dartsInView } from "./capture";
+import { gamePanel, type GamePanel } from "./games/panel";
 import { drawDarts, drawGrid } from "./grid";
 import type { Point } from "./homography";
+import { canvasPoint, showLoupe } from "./loupe";
 import { rectify, samplingMap } from "./rectify";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
 import { VIEW_SIZE } from "./view";
 
 /** Delay between two refreshes of the rectified view. */
 const REFRESH_MS = 100;
-const LOUPE_ZOOM = 4;
 const MAX_DARTS = 3;
 
 function element<T extends HTMLElement>(selector: string): T {
@@ -31,7 +32,6 @@ const loupeCanvas = element<HTMLCanvasElement>("#loupe");
 
 const cameraContext = cameraCanvas.getContext("2d", { willReadFrequently: true })!;
 const viewContext = viewCanvas.getContext("2d")!;
-const loupeContext = loupeCanvas.getContext("2d")!;
 viewCanvas.width = viewCanvas.height = VIEW_SIZE;
 
 const video = document.createElement("video");
@@ -54,6 +54,8 @@ let generation = 0;
 let cameraOn = false;
 /** Whether frames of the running camera are available. */
 let frameReady = false;
+// `var`: drawView reads it while it is being created.
+var game: GamePanel | undefined = gamePanel(viewCanvas, loupeCanvas, drawView);
 
 async function startCamera(deviceId?: string): Promise<void> {
   if (!navigator.mediaDevices) {
@@ -180,6 +182,9 @@ function startPicking(what: "board" | "dart"): void {
   picking = what;
   clicks = [];
   showPickingStep();
+  // The instructions and the whole frame on screen, ready to be clicked.
+  cameraCanvas.hidden = false;
+  statusLine.scrollIntoView();
 }
 
 function pointsNeeded(): number {
@@ -286,60 +291,30 @@ function capture(): void {
   statusLine.textContent = `Saved ${link.download}.`;
 }
 
-/** Position of a pointer event in camera pixels. */
-function framePoint(event: PointerEvent): Point {
-  const box = cameraCanvas.getBoundingClientRect();
-  return {
-    x: ((event.clientX - box.left) * cameraCanvas.width) / box.width,
-    y: ((event.clientY - box.top) * cameraCanvas.height) / box.height,
-  };
-}
-
-/** Magnified view around the pointer, for precise clicks. */
-function showLoupe(event: PointerEvent): void {
-  if (!clicks) return;
-  const { x, y } = framePoint(event);
-  const { width, height } = loupeCanvas;
-  const sourceWidth = width / LOUPE_ZOOM;
-  const sourceHeight = height / LOUPE_ZOOM;
-  loupeContext.imageSmoothingEnabled = false;
-  loupeContext.clearRect(0, 0, width, height);
-  loupeContext.drawImage(
-    cameraCanvas,
-    x - sourceWidth / 2,
-    y - sourceHeight / 2,
-    sourceWidth,
-    sourceHeight,
-    0,
-    0,
-    width,
-    height,
-  );
-  loupeContext.strokeStyle = "#ff2d95";
-  loupeContext.beginPath();
-  loupeContext.moveTo(width / 2, 0);
-  loupeContext.lineTo(width / 2, height);
-  loupeContext.moveTo(0, height / 2);
-  loupeContext.lineTo(width, height / 2);
-  loupeContext.stroke();
-  // On the side away from the pointer, so that it never hides the target.
-  loupeCanvas.classList.toggle("left", event.clientX > window.innerWidth / 2);
-  loupeCanvas.hidden = false;
+/** Paints the last rectified frame and what is drawn over it. */
+function drawView(): void {
+  if (!map) return;
+  viewContext.putImageData(viewPixels, 0, 0);
+  drawGrid(viewContext);
+  drawDarts(viewContext, dartsInView(calibration!));
+  // Absent while the panel, which asks for a first drawing, is being created.
+  game?.draw(viewContext);
 }
 
 function refresh(): void {
-  // While calibrating, the camera canvas holds the still frame.
+  // While picking points, the camera canvas holds the still frame.
   if (video.srcObject && !clicks && video.videoWidth) {
     cameraContext.drawImage(video, 0, 0);
     if (map) {
       const frame = cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
       rectify(frame, map, viewPixels);
-      viewContext.putImageData(viewPixels, 0, 0);
-      drawGrid(viewContext);
-      drawDarts(viewContext, dartsInView(calibration!));
+      drawView();
     }
   }
   viewCanvas.hidden = !map || clicks !== null;
+  element("#view-hint").hidden = !viewCanvas.hidden;
+  // During a game the board view takes the place of the camera image.
+  cameraCanvas.hidden = game!.active() && !viewCanvas.hidden;
   setTimeout(refresh, REFRESH_MS);
 }
 
@@ -377,13 +352,16 @@ cancelButton.addEventListener("click", cancelPicking);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") cancelPicking();
 });
-cameraCanvas.addEventListener("pointerdown", showLoupe);
-cameraCanvas.addEventListener("pointermove", showLoupe);
+function aimAtFrame(event: PointerEvent): void {
+  if (clicks) showLoupe(loupeCanvas, cameraCanvas, event);
+}
+cameraCanvas.addEventListener("pointerdown", aimAtFrame);
+cameraCanvas.addEventListener("pointermove", aimAtFrame);
 cameraCanvas.addEventListener("pointerleave", () => (loupeCanvas.hidden = true));
 // On release, so that a finger can be slid onto the target using the loupe.
 cameraCanvas.addEventListener("pointerup", (event) => {
   if (!clicks || event.button !== 0) return;
-  addPoint(framePoint(event));
+  addPoint(canvasPoint(cameraCanvas, event));
 });
 // Fired when the frames change size, for example when a phone is turned.
 video.addEventListener("resize", () => {

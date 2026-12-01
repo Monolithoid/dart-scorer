@@ -46,6 +46,64 @@ body {
 #view {
   flex: 2 1 20rem;
   min-width: 0;
+  /* Whole on screen, and touches place darts instead of scrolling. */
+  max-width: min(100%, calc(100vh - 2rem));
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+#scores li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 7rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid #8888;
+  border-radius: 0.5rem;
+}
+
+#scores li.active {
+  border-color: #ffb000;
+}
+
+#scores strong {
+  font-size: 2rem;
+}
+
+#volley {
+  font-size: 1.25rem;
+}
+
+#darts {
+  margin: 0;
+}
+
+#darts button {
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  font: inherit;
+}
+
+#darts button[aria-pressed="true"] {
+  outline: 3px solid #ff2d95;
+}
+
+#darts button.ignored {
+  text-decoration: line-through;
 }
 
 #loupe {

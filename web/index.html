@@ -23,6 +23,29 @@
         <input id="note" type="text" aria-label="Capture note" placeholder="Note, e.g. D4" />
         <button id="capture" type="button" disabled>Capture</button>
       </div>
+      <section aria-label="Game">
+        <form id="setup" class="controls">
+          <input name="player" aria-label="Player 1" placeholder="Player 1" maxlength="20" />
+          <input name="player" aria-label="Player 2" placeholder="Player 2" maxlength="20" />
+          <input name="player" aria-label="Player 3" placeholder="Player 3" maxlength="20" />
+          <input name="player" aria-label="Player 4" placeholder="Player 4" maxlength="20" />
+          <label><input id="double-out" type="checkbox" checked /> Double out</label>
+          <button type="submit">Start 501</button>
+        </form>
+        <div id="play" hidden>
+          <ol id="scores"></ol>
+          <p id="volley" aria-live="polite"></p>
+          <p id="view-hint">Start the camera and calibrate to place darts on the board.</p>
+          <div class="controls">
+            <div id="darts" class="controls"></div>
+            <button id="miss" type="button">Miss</button>
+            <button id="remove-dart" type="button">Remove dart</button>
+            <button id="next-volley" type="button">Next volley</button>
+            <button id="reopen-volley" type="button">Previous volley</button>
+            <button id="end-game" type="button">End game</button>
+          </div>
+        </div>
+      </section>
       <p id="status" role="status">The image stays in your browser.</p>
       <div class="images">
         <canvas id="frame" width="640" height="360" aria-label="Camera image"></canvas>
