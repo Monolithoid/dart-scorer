@@ -16,8 +16,8 @@ export function drawBoard(context: CanvasRenderingContext2D): void {
   };
 
   context.save();
-  context.fillStyle = "#222";
-  context.fillRect(0, 0, VIEW_SIZE, VIEW_SIZE);
+  // Transparent around the board, over whatever the page shows.
+  context.clearRect(0, 0, VIEW_SIZE, VIEW_SIZE);
   disc(RADIUS.doubleOuter + 28, "#111");
 
   SECTORS.forEach((sector, index) => {
@@ -33,8 +33,8 @@ export function drawBoard(context: CanvasRenderingContext2D): void {
       context.fill();
       context.stroke();
     };
-    const single = dark ? "#1b1b1b" : "#e8d9ae";
-    const scoring = dark ? "#c62828" : "#2e7d32";
+    const single = dark ? "#1b1b1b" : "#f1e3bd";
+    const scoring = dark ? "#d7262e" : "#1f9254";
     context.strokeStyle = "#9e9e9e";
     ring(RADIUS.outerBull, RADIUS.tripleInner, single);
     ring(RADIUS.tripleInner, RADIUS.tripleOuter, scoring);
@@ -54,7 +54,7 @@ export function drawBoard(context: CanvasRenderingContext2D): void {
     );
   });
 
-  disc(RADIUS.outerBull, "#2e7d32");
-  disc(RADIUS.bull, "#c62828");
+  disc(RADIUS.outerBull, "#1f9254");
+  disc(RADIUS.bull, "#d7262e");
   context.restore();
 }

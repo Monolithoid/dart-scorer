@@ -3,74 +3,144 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#14120f" />
     <title>Dart Scorer</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <header class="top">
+      <div class="top-inner">
+        <h1><img src="/favicon.svg" alt="" width="40" height="40" />Dart Scorer</h1>
+        <nav aria-label="Sections">
+          <a href="#camera" data-tab="camera">Camera</a>
+          <a href="#players" data-tab="players">Players</a>
+          <a href="#game" data-tab="game">Game</a>
+        </nav>
+      </div>
+    </header>
     <main>
-      <h1>Dart Scorer</h1>
-      <p id="server">Checking server…</p>
-      <div class="controls">
-        <button id="start" type="button">Start camera</button>
-        <select id="camera" aria-label="Camera" hidden></select>
-        <button id="calibrate" type="button" disabled>Calibrate</button>
-        <button id="undo" type="button" disabled>Undo point</button>
-        <button id="cancel" type="button" disabled>Cancel</button>
-      </div>
-      <div class="controls">
-        <button id="add-dart" type="button" disabled>Add dart direction</button>
-        <button id="clear-darts" type="button" disabled>Clear darts</button>
-        <input id="note" type="text" aria-label="Capture note" placeholder="Note, e.g. D4" />
-        <button id="capture" type="button" disabled>Capture</button>
-      </div>
-      <section aria-label="Game">
-        <form id="setup" class="controls">
-          <select id="game" aria-label="Game">
-            <optgroup label="Training">
-              <option value="clock">Around the clock</option>
-              <option value="tug">Tug of war</option>
-            </optgroup>
-            <optgroup label="Advanced">
-              <option value="501" selected>501</option>
-              <option value="killer">Killer</option>
-            </optgroup>
-          </select>
-          <select id="player-count" aria-label="Number of players"></select>
-          <div id="names" class="controls"></div>
-          <div id="teams" class="controls" hidden>
-            <textarea rows="4" aria-label="Team A players" placeholder="Team A (1–10): one player per line"></textarea>
-            <textarea rows="4" aria-label="Team B players" placeholder="Team B (11–20): one player per line"></textarea>
+      <section id="tab-camera" aria-label="Camera and calibration" hidden>
+        <div class="card toolbar">
+          <div class="controls">
+            <button id="start" class="primary" type="button">Start camera</button>
+            <select id="camera" aria-label="Camera" hidden></select>
           </div>
-          <label id="double-out-label"><input id="double-out" type="checkbox" checked /> Double out</label>
-          <button type="submit">Start game</button>
+          <fieldset class="controls">
+            <legend>Calibration</legend>
+            <button id="calibrate" class="go" type="button" disabled>Calibrate</button>
+            <button id="undo" type="button" disabled>Undo point</button>
+            <button id="cancel" type="button" disabled>Cancel</button>
+            <button id="add-dart" type="button" disabled>Add dart direction</button>
+            <button id="clear-darts" type="button" disabled>Clear darts</button>
+          </fieldset>
+          <fieldset class="controls">
+            <legend>Capture</legend>
+            <input id="note" type="text" aria-label="Capture note" placeholder="Note, e.g. D4" />
+            <button id="capture" type="button" disabled>Capture</button>
+          </fieldset>
+        </div>
+        <p id="status" class="banner" role="status">The image stays in your browser.</p>
+        <div class="images">
+          <p id="camera-off" class="card empty">The camera is off.</p>
+          <canvas id="frame" width="640" height="360" aria-label="Camera image" hidden></canvas>
+          <canvas id="preview" aria-label="Calibration check" hidden></canvas>
+        </div>
+      </section>
+
+      <section id="tab-players" aria-label="Players and teams" hidden>
+        <p id="in-progress" class="banner" hidden>
+          A game is in progress: starting another one replaces it.
+          <a href="#game">Back to the game</a>
+        </p>
+        <form id="setup">
+          <fieldset class="card">
+            <legend>Game</legend>
+            <p class="group">Training</p>
+            <div class="games">
+              <label>
+                <input type="radio" name="game" value="clock" />
+                <strong>Around the clock</strong>
+                <small>1 to 20 in order, then the bull.</small>
+              </label>
+              <label>
+                <input type="radio" name="game" value="tug" />
+                <strong>Tug of war</strong>
+                <small>Two teams fight for the numbers.</small>
+              </label>
+            </div>
+            <p class="group">Advanced</p>
+            <div class="games">
+              <label>
+                <input type="radio" name="game" value="501" checked />
+                <strong>501</strong>
+                <small>Count down to exactly zero.</small>
+              </label>
+              <label>
+                <input type="radio" name="game" value="killer" />
+                <strong>Killer</strong>
+                <small>Defend your sector, take their lives.</small>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset class="card">
+            <legend id="roster-title">Players</legend>
+            <div class="controls">
+              <input id="new-player" type="text" maxlength="20" autocomplete="off"
+                aria-label="New player name" placeholder="New player" />
+              <button id="add-player" type="button">Add</button>
+              <label id="double-out-label" class="check">
+                <input id="double-out" type="checkbox" checked /> Double out
+              </label>
+            </div>
+            <p id="no-players" class="group">No players yet: add the first one.</p>
+            <ul id="roster"></ul>
+            <div id="teams" hidden>
+              <div class="team-a"><strong>Team A (1–10)</strong><p></p></div>
+              <div class="team-b"><strong>Team B (11–20)</strong><p></p></div>
+            </div>
+            <p class="group">Players are kept in this browser.</p>
+          </fieldset>
+          <p id="setup-hint" class="banner" aria-live="polite" hidden></p>
+          <button id="start-game" type="submit" class="primary large">Start game</button>
         </form>
+      </section>
+
+      <section id="tab-game" aria-label="Current game" hidden>
+        <div id="no-game" class="card empty">
+          <p>No game in progress.</p>
+          <a class="button primary" href="#players">Set up a game</a>
+        </div>
         <div id="play" hidden>
           <ol id="scores"></ol>
           <ol id="rope" aria-label="Numbers held by each team" hidden></ol>
-          <p id="volley" aria-live="polite"></p>
-          <div class="controls">
-            <label><input id="auto-detect" type="checkbox" /> Auto detection (experimental)</label>
-            <button id="board-empty" type="button" disabled>Board is empty</button>
-            <span id="detection" aria-live="polite"></span>
-          </div>
-          <div class="controls">
-            <div id="darts" class="controls"></div>
-            <button id="random-sector" type="button" hidden>Random sector</button>
-            <button id="miss" type="button">Miss</button>
-            <button id="remove-dart" type="button">Remove dart</button>
-            <button id="next-volley" type="button">Next volley</button>
-            <button id="reopen-volley" type="button">Previous volley</button>
-            <button id="end-game" type="button">End game</button>
+          <div class="table">
+            <canvas id="view" aria-label="Board"></canvas>
+            <div class="card console">
+              <p id="volley" aria-live="polite"></p>
+              <div id="darts"></div>
+              <div class="actions">
+                <button id="random-sector" class="go wide" type="button" hidden>Random sector</button>
+                <button id="next-volley" class="go wide" type="button">Next volley</button>
+                <button id="miss" type="button">Miss</button>
+                <button id="remove-dart" type="button">Remove dart</button>
+                <button id="reopen-volley" type="button">Previous volley</button>
+                <button id="end-game" class="danger" type="button">End game</button>
+              </div>
+              <div class="detection">
+                <label class="check">
+                  <input id="auto-detect" type="checkbox" /> Auto detection (experimental)
+                </label>
+                <button id="board-empty" type="button" disabled>Board is empty</button>
+                <span id="detection" aria-live="polite"></span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
-      <p id="status" role="status">The image stays in your browser.</p>
-      <div class="images">
-        <canvas id="frame" width="640" height="360" aria-label="Camera image" hidden></canvas>
-        <canvas id="view" aria-label="Board"></canvas>
-      </div>
-      <canvas id="loupe" width="240" height="240" hidden></canvas>
     </main>
+    <footer id="server">Checking server…</footer>
+    <canvas id="loupe" width="240" height="240" hidden></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
