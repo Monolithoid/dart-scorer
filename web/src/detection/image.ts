@@ -12,6 +12,11 @@ export const SCALE = VIEW_SIZE / GREY_SIZE;
 
 /** Grey level difference above which a pixel has changed. */
 const THRESHOLD = 28;
+/**
+ * Lower difference, too noisy to find a dart, used to follow one already found:
+ * on the black sectors the end near the tip barely stands out.
+ */
+export const FAINT_THRESHOLD = 14;
 /** Only what happens this close to the centre is watched, in grey pixels. */
 const WATCHED_RADIUS = 195;
 
@@ -62,11 +67,11 @@ export interface Change {
 }
 
 /** What changed between two images, lighting and isolated pixels aside. */
-export function change(before: Grey, after: Grey): Change {
+export function change(before: Grey, after: Grey, threshold = THRESHOLD): Change {
   const shift = lightingShift(before, after);
   const raw = new Uint8Array(before.length);
   for (const i of watched) {
-    if (Math.abs(after[i] - before[i] - shift) > THRESHOLD) raw[i] = 1;
+    if (Math.abs(after[i] - before[i] - shift) > threshold) raw[i] = 1;
   }
   const mask = new Uint8Array(before.length);
   let area = 0;

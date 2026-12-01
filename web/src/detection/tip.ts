@@ -13,14 +13,27 @@ export interface Lean {
 const END = 0.25;
 /** Below this cosine, a known direction says nothing about the two ends. */
 const MIN_ALIGNMENT = 0.35;
+/** Half width, in mm, of the strip searched beyond the tip for faint parts. */
+const STRIP = 5;
+/** Longest interruption, in mm, between faint parts of a dart. */
+const MAX_GAP = 25;
+/** Longest distance, in mm, a tip is moved. */
+const MAX_REACH = 75;
+/** Faint pixels needed within 2 mm to count, so that noise is not followed. */
+const MIN_CLUSTER = 4;
 
 /**
  * Tip of a dart in view pixels, from the grey pixels of its shape. It is an end
  * of the long axis of the shape. A dart leans away from its tip in a direction
  * that depends on where the camera is: the nearest calibration dart gives it.
- * Without one, the tip is the thinner end, the flight being wide.
+ * Without one, the tip is the thinner end, the flight being wide. That end is
+ * then followed further through the `faint` changes in line with it.
  */
-export function findTip(shape: readonly number[], leans: readonly Lean[]): Point {
+export function findTip(
+  shape: readonly number[],
+  leans: readonly Lean[],
+  faint?: Uint8Array,
+): Point {
   const points = shape.map((i) => ({
     x: (i % GREY_SIZE) + 0.5,
     y: Math.floor(i / GREY_SIZE) + 0.5,
@@ -66,8 +79,35 @@ export function findTip(shape: readonly number[], leans: readonly Lean[]): Point
 
   // The middle of the last 2 mm of that end, steadier than a single pixel.
   const extreme = placed.filter((p) => (tipIsLow ? p.along <= low + 2 : p.along >= high - 2));
-  const tip = average(extreme);
+  let tip = average(extreme);
+  if (faint) tip = follow(faint, mean, tip);
   return { x: tip.x * SCALE, y: tip.y * SCALE };
+}
+
+/** The farthest faint part reached beyond `tip`, going away from `mean`. */
+function follow(faint: Uint8Array, mean: Point, tip: Point): Point {
+  const length = Math.hypot(tip.x - mean.x, tip.y - mean.y);
+  if (length === 0) return tip;
+  const ux = (tip.x - mean.x) / length;
+  const uy = (tip.y - mean.y) / length;
+
+  /** Distances beyond the tip of the faint pixels of the strip. */
+  const found: number[] = [];
+  for (let i = 0; i < faint.length; i++) {
+    if (!faint[i]) continue;
+    const x = (i % GREY_SIZE) + 0.5 - tip.x;
+    const y = Math.floor(i / GREY_SIZE) + 0.5 - tip.y;
+    const along = x * ux + y * uy;
+    if (along > 0 && along <= MAX_REACH && Math.abs(y * ux - x * uy) <= STRIP) found.push(along);
+  }
+  found.sort((a, b) => a - b);
+
+  let reach = 0;
+  for (const along of found) {
+    if (along - reach > MAX_GAP) break;
+    if (found.filter((other) => Math.abs(other - along) <= 2).length >= MIN_CLUSTER) reach = along;
+  }
+  return { x: tip.x + ux * reach, y: tip.y + uy * reach };
 }
 
 function average(points: readonly Point[]): Point {
