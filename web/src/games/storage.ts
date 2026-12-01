@@ -48,6 +48,16 @@ export function parseMatch(text: string | null): SavedMatch | null {
 /** Whether the settings of the game are sound. */
 function isSetUp(saved: SavedMatch): boolean {
   if (saved.game === "501") return typeof saved.doubleOut === "boolean";
+  if (saved.game === "tug") {
+    const { teams, first, match } = saved;
+    return (
+      match.players.length === 2 &&
+      (first === 0 || first === 1) &&
+      Array.isArray(teams) &&
+      teams.length === 2 &&
+      teams.every((team) => Array.isArray(team) && team.every((name) => typeof name === "string"))
+    );
+  }
   if (saved.game !== "killer") return false;
   const { sectors, match } = saved;
   return (

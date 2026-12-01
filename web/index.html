@@ -28,14 +28,20 @@
           <select id="game" aria-label="Game">
             <option value="501">501</option>
             <option value="killer">Killer</option>
+            <option value="tug">Tug of war</option>
           </select>
           <select id="player-count" aria-label="Number of players"></select>
           <div id="names" class="controls"></div>
+          <div id="teams" class="controls" hidden>
+            <textarea rows="4" aria-label="Team A players" placeholder="Team A (1–10): one player per line"></textarea>
+            <textarea rows="4" aria-label="Team B players" placeholder="Team B (11–20): one player per line"></textarea>
+          </div>
           <label id="double-out-label"><input id="double-out" type="checkbox" checked /> Double out</label>
           <button type="submit">Start game</button>
         </form>
         <div id="play" hidden>
           <ol id="scores"></ol>
+          <ol id="rope" aria-label="Numbers held by each team" hidden></ol>
           <p id="volley" aria-live="polite"></p>
           <p id="view-hint">Start the camera and calibrate to place darts on the board.</p>
           <div class="controls">

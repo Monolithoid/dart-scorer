@@ -2,12 +2,15 @@
 
 import { killerRules } from "./killer";
 import type { Match, Rules } from "./match";
+import { tugRules, type Team } from "./tug";
 import { x01Rules } from "./x01";
 
 export type SavedMatch = { match: Match } & (
   | { game: "501"; doubleOut: boolean }
   /** `sectors` fills up during the draft, one player at a time. */
   | { game: "killer"; sectors: number[] }
+  /** The players of the match are the two teams, listed here by member. */
+  | { game: "tug"; teams: [string[], string[]]; first: Team }
 );
 
 /** Whether players are still being given their sector. */
@@ -19,5 +22,12 @@ export function isDrafting(
 
 /** The rules of a match whose setup is complete. */
 export function rulesOf(saved: SavedMatch): Rules {
-  return saved.game === "501" ? x01Rules(saved.doubleOut) : killerRules(saved.sectors);
+  switch (saved.game) {
+    case "501":
+      return x01Rules(saved.doubleOut);
+    case "killer":
+      return killerRules(saved.sectors);
+    case "tug":
+      return tugRules(saved.teams, saved.first);
+  }
 }

@@ -19,7 +19,20 @@ describe("parseMatch", () => {
     expect(parseMatch(JSON.stringify(killer))).toEqual(killer);
   });
 
+  const tug = {
+    game: "tug",
+    teams: [["A"], []],
+    first: 1,
+    match: { ...match, players: ["Team A", "Team B"] },
+  };
+
+  it("reads a tug of war match", () => {
+    expect(parseMatch(JSON.stringify(tug))).toEqual(tug);
+  });
+
   it.each([
+    ["one team", JSON.stringify({ ...tug, teams: [["A"]] })],
+    ["no starting team", JSON.stringify({ ...tug, first: 2 })],
     ["nothing", null],
     ["broken text", "{"],
     ["an unknown game", JSON.stringify({ ...saved, game: "cricket" })],

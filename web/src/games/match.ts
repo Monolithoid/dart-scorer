@@ -28,6 +28,8 @@ export interface Situation {
   scores: string[];
   /** A line about each player, in games that have one. */
   details?: string[];
+  /** In tug of war, the highest number held by the first team. */
+  rope?: number;
   /** Index of the player of the current volley. */
   player: number;
   /** Index of the winner, once the winning volley is validated. */
