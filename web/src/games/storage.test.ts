@@ -14,10 +14,20 @@ describe("parseMatch", () => {
     expect(parseMatch(JSON.stringify(saved))).toEqual(saved);
   });
 
+  it("reads a killer match being drafted", () => {
+    const killer = { game: "killer", sectors: [5], match: { ...match, players: ["A", "B"] } };
+    expect(parseMatch(JSON.stringify(killer))).toEqual(killer);
+  });
+
   it.each([
     ["nothing", null],
     ["broken text", "{"],
-    ["another game", JSON.stringify({ ...saved, game: "killer" })],
+    ["an unknown game", JSON.stringify({ ...saved, game: "cricket" })],
+    ["a killer alone", JSON.stringify({ game: "killer", sectors: [], match })],
+    [
+      "a sector given twice",
+      JSON.stringify({ game: "killer", sectors: [5, 5], match: { ...match, players: ["A", "B"] } }),
+    ],
     ["no finish rule", JSON.stringify({ ...saved, doubleOut: undefined })],
     ["no match", JSON.stringify({ ...saved, match: undefined })],
     ["no players", JSON.stringify({ ...saved, match: { ...match, players: [] } })],

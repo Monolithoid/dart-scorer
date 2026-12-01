@@ -7,7 +7,7 @@ import { scoreAt, type Score } from "../board";
 import type { Point } from "../homography";
 
 export const DARTS_PER_VOLLEY = 3;
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 8;
 
 /** A thrown dart: its tip in board millimetres, or null if it missed the board. */
 export interface Dart {
@@ -26,6 +26,8 @@ export interface Match {
 export interface Situation {
   /** One short score per player, to display. */
   scores: string[];
+  /** A line about each player, in games that have one. */
+  details?: string[];
   /** Index of the player of the current volley. */
   player: number;
   /** Index of the winner, once the winning volley is validated. */

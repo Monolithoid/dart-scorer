@@ -80,6 +80,12 @@ body {
   border-color: #ffb000;
 }
 
+#names input {
+  min-height: 2.75rem;
+  width: 9rem;
+  font: inherit;
+}
+
 #scores strong {
   font-size: 2rem;
 }
@@ -88,7 +94,8 @@ body {
   font-size: 1.25rem;
 }
 
-#darts {
+#darts,
+#names {
   margin: 0;
 }
 

@@ -9,6 +9,7 @@ import {
   canReopenVolley,
   dartScore,
   DARTS_PER_VOLLEY,
+  MAX_PLAYERS,
   moveDart,
   newMatch,
   nextVolley,
@@ -18,8 +19,9 @@ import {
   type Dart,
   type Match,
 } from "./match";
-import { loadMatch, saveMatch, type SavedMatch } from "./storage";
-import { x01Rules } from "./x01";
+import { draftSector, MIN_PLAYERS, randomSector } from "./killer";
+import { isDrafting, rulesOf, type SavedMatch } from "./setup";
+import { loadMatch, saveMatch } from "./storage";
 
 /** How close to a marker, in screen pixels, a press grabs it instead of adding a dart. */
 const GRAB_WHILE_ADDING = 6;
@@ -48,7 +50,11 @@ export function gamePanel(
 ): GamePanel {
   const setup = element<HTMLFormElement>("#setup");
   const play = element<HTMLDivElement>("#play");
-  const names = [...setup.querySelectorAll<HTMLInputElement>("input[name=player]")];
+  const gameSelect = element<HTMLSelectElement>("#game");
+  const countSelect = element<HTMLSelectElement>("#player-count");
+  const nameList = element<HTMLDivElement>("#names");
+  const doubleOutLabel = element<HTMLLabelElement>("#double-out-label");
+  const randomButton = element<HTMLButtonElement>("#random-sector");
   const doubleOut = element<HTMLInputElement>("#double-out");
   const scores = element<HTMLOListElement>("#scores");
   const darts = element<HTMLDivElement>("#darts");
@@ -68,7 +74,50 @@ export function gamePanel(
    */
   let aiming: { index: number | null; dart: Dart; offset: Point; pointer: number } | null = null;
 
-  const rules = () => x01Rules(saved!.doubleOut);
+  /** What went wrong with the last drafting dart. */
+  let draftError = "";
+
+  const rules = () => rulesOf(saved!);
+
+  /** One name field per player, keeping what was typed. */
+  function showNameFields(): void {
+    const count = Number(countSelect.value);
+    while (nameList.children.length > count) nameList.lastElementChild!.remove();
+    while (nameList.children.length < count) {
+      const input = document.createElement("input");
+      const label = `Player ${nameList.children.length + 1}`;
+      input.name = "player";
+      input.maxLength = 20;
+      input.placeholder = label;
+      input.setAttribute("aria-label", label);
+      nameList.append(input);
+    }
+  }
+
+  /** Adapts the setup form to the chosen game. */
+  function showSetup(): void {
+    const killer = gameSelect.value === "killer";
+    const min = killer ? MIN_PLAYERS : 1;
+    const count = Math.max(min, Number(countSelect.value) || 2);
+    countSelect.replaceChildren(
+      ...Array.from({ length: MAX_PLAYERS - min + 1 }, (_, i) => {
+        const n = min + i;
+        return new Option(`${n} player${n > 1 ? "s" : ""}`, String(n));
+      }),
+    );
+    countSelect.value = String(count);
+    doubleOutLabel.hidden = killer;
+    showNameFields();
+  }
+
+  /** Gives the next player of a killer game the sector of a dart. */
+  function draft(sector: number | null): void {
+    if (!saved || !isDrafting(saved)) return;
+    draftError = sector === null ? "No free sector there, throw again. " : "";
+    if (sector !== null) saved = { ...saved, sectors: [...saved.sectors, sector] };
+    saveMatch(saved);
+    render();
+  }
 
   function update(match: Match): void {
     saved = { ...saved!, match };
@@ -76,25 +125,53 @@ export function gamePanel(
     render();
   }
 
+  function showScores(values: string[], active: number, details?: string[]): void {
+    scores.replaceChildren(
+      ...saved!.match.players.map((name, i) => {
+        const item = document.createElement("li");
+        const label = document.createElement("span");
+        const score = document.createElement("strong");
+        label.textContent = name;
+        score.textContent = values[i] ?? "?";
+        item.append(label, score);
+        if (details) {
+          const detail = document.createElement("small");
+          detail.textContent = details[i];
+          item.append(detail);
+        }
+        item.classList.toggle("active", i === active);
+        return item;
+      }),
+    );
+  }
+
   function render(): void {
     setup.hidden = saved !== null;
     play.hidden = saved === null;
     if (!saved) return;
     const { match } = saved;
+    const drafting = isDrafting(saved);
+    for (const button of [missButton, removeButton, nextButton, darts]) {
+      button.hidden = drafting;
+    }
+    randomButton.hidden = !drafting;
+    reopenButton.textContent = drafting ? "Undo sector" : "Previous volley";
+    if (isDrafting(saved)) {
+      const next = saved.sectors.length;
+      showScores(
+        saved.sectors.map((sector) => String(sector)),
+        next,
+      );
+      message.textContent =
+        `${draftError}${match.players[next]}: throw with your weak hand and touch ` +
+        "the sector hit on the board, or draw one at random.";
+      reopenButton.disabled = next === 0;
+      redraw();
+      return;
+    }
     const situation = rules()(match);
 
-    scores.replaceChildren(
-      ...match.players.map((name, i) => {
-        const item = document.createElement("li");
-        const label = document.createElement("span");
-        const score = document.createElement("strong");
-        label.textContent = name;
-        score.textContent = situation.scores[i];
-        item.append(label, score);
-        item.classList.toggle("active", i === situation.player);
-        return item;
-      }),
-    );
+    showScores(situation.scores, situation.player, situation.details);
     darts.replaceChildren(
       ...Array.from({ length: DARTS_PER_VOLLEY }, (_, i) => {
         const button = document.createElement("button");
@@ -164,9 +241,11 @@ export function gamePanel(
   }
 
   view.addEventListener("pointerdown", (event) => {
-    if (!saved || aiming || event.button !== 0 || rules()(saved.match).winner !== null) return;
+    if (!saved || aiming || event.button !== 0) return;
+    const drafting = isDrafting(saved);
+    if (!drafting && rules()(saved.match).winner !== null) return;
     const point = canvasPoint(view, event);
-    const index = target(point);
+    const index = drafting ? null : target(point);
     if (index === undefined) return;
     // A grabbed dart follows the pointer; a chosen or new one goes under it.
     const grabbed = index !== null && selected === null;
@@ -186,7 +265,8 @@ export function gamePanel(
     aim(event);
     const { index, dart } = aiming;
     stopAiming();
-    place(index, dart);
+    if (isDrafting(saved!)) draft(draftSector(saved!.sectors, dart));
+    else place(index, dart);
   });
   // The gesture was interrupted: pointer cancelled, or the view hidden.
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
@@ -197,16 +277,24 @@ export function gamePanel(
     });
   }
 
+  gameSelect.addEventListener("change", showSetup);
+  countSelect.addEventListener("change", showNameFields);
   setup.addEventListener("submit", (event) => {
     event.preventDefault();
-    const players = names.map((input) => input.value.trim()).filter(Boolean);
-    saved = {
-      game: "501",
-      doubleOut: doubleOut.checked,
-      match: newMatch(players.length ? players : ["Player 1"]),
-    };
+    const players = [...nameList.querySelectorAll("input")].map(
+      (input, i) => input.value.trim() || `Player ${i + 1}`,
+    );
+    const match = newMatch(players);
     selected = null;
-    update(saved.match);
+    draftError = "";
+    saved =
+      gameSelect.value === "killer"
+        ? { game: "killer", sectors: [], match }
+        : { game: "501", doubleOut: doubleOut.checked, match };
+    update(match);
+  });
+  randomButton.addEventListener("click", () => {
+    if (saved && isDrafting(saved)) draft(randomSector(saved.sectors, Math.random()));
   });
   missButton.addEventListener("click", () => place(selected, { tip: null }));
   removeButton.addEventListener("click", () => {
@@ -220,10 +308,16 @@ export function gamePanel(
   });
   reopenButton.addEventListener("click", () => {
     selected = null;
+    if (saved && isDrafting(saved)) {
+      draftError = "";
+      saved = { ...saved, sectors: saved.sectors.slice(0, -1) };
+      update(saved.match);
+      return;
+    }
     update(reopenVolley(saved!.match));
   });
   endButton.addEventListener("click", () => {
-    const over = rules()(saved!.match).winner !== null;
+    const over = !isDrafting(saved!) && rules()(saved!.match).winner !== null;
     if (!over && !confirm("End this game? Its scores will be lost.")) return;
     saved = selected = null;
     stopAiming();
@@ -232,6 +326,7 @@ export function gamePanel(
     redraw();
   });
 
+  showSetup();
   render();
 
   return {
