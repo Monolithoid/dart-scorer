@@ -148,7 +148,7 @@
               </div>
               <div id="opinion" class="detection" hidden>
                 <label class="check">
-                  <input id="ask-llm-on" type="checkbox" /> LLM second opinion (experimental)
+                  <input id="ask-llm-on" type="checkbox" /> LLM reading (experimental)
                 </label>
                 <button id="ask-llm" type="button" hidden>Ask the LLM</button>
                 <span id="llm-answer" aria-live="polite" hidden></span>
@@ -169,11 +169,14 @@
           <ul id="accounts" aria-label="Allowed accounts"></ul>
         </div>
         <fieldset class="card">
-          <legend>LLM second opinion</legend>
+          <legend>LLM reading</legend>
           <div class="controls">
             <label>Model <select id="vision-model" disabled></select></label>
             <label>Reasoning effort <select id="vision-effort" disabled></select></label>
           </div>
+          <label class="check">
+            <input id="vision-positions" type="checkbox" disabled /> Also ask where the darts are
+          </label>
           <p id="vision-status" class="banner" role="status" hidden></p>
         </fieldset>
       </section>

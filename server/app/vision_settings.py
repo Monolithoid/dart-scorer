@@ -1,4 +1,4 @@
-"""Model and reasoning effort of the vision model, chosen by an administrator.
+"""What is asked to the vision model, and how, chosen by an administrator.
 
 Kept in the data directory.
 """
@@ -19,6 +19,8 @@ Effort = Literal["", "none", "low", "medium", "high", "xhigh", "max"]
 class Settings(BaseModel):
     model: Model = get_args(Model)[0]
     effort: Effort = ""
+    # Also ask where the tip and the back of each dart are.
+    positions: bool = False
 
 
 def _path():

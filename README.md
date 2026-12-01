@@ -24,16 +24,21 @@ repository.
 ## Vision model (experimental)
 
 With an OpenAI API key in `VISION_API_KEY`, the **Game** tab offers an **LLM
-second opinion**, off until checked: **Ask the LLM** sends the rectified view of
-the board to an OpenAI model and shows what it reads next to the darts entered. It
-changes no score, and the server stores neither the image nor the answer. Only
-the rectified view leaves the browser; it may still show a little of what
-surrounds the board.
+reading**, off until checked: **Ask the LLM** sends the rectified view of the
+board to an OpenAI model and shows what it reads. If the volley is still empty,
+the darts read are entered in it, to be checked and corrected on the board; darts
+already entered are never replaced, and nothing is entered while auto detection
+is on. Take the darts out between volleys, or they are read again. The server stores neither the image nor the
+answer. Only the rectified view leaves the browser; it may still show a little of
+what surrounds the board.
 
 Every allowed account can use it, without a quota, on the owner of the key's
-bill. Administrators pick the model (default `gpt-6.2-astra`) and its reasoning
-effort in the **Admin** tab: a lower effort should answer sooner, maybe less
-accurately. The efforts accepted depend on the model.
+bill. In the **Admin** tab, administrators pick the model (default
+`gpt-6.2-astra`) and its reasoning effort: a lower effort should answer sooner,
+maybe less accurately; the efforts accepted depend on the model. They can also ask
+where each dart is: its tip and its back are then drawn on the board. A dart is
+entered at the tip read if that tip gives the score read, otherwise in the middle
+of the zone, which is not where the dart really is.
 
 ## Development
 
@@ -73,7 +78,7 @@ Vite forwards `/api` to the server on port 8000.
    that manage the others.
 
 Administrators are always allowed. The accounts they add are kept in
-`accounts.json` in the data directory, next to `vision.json` (the choice of the
+`accounts.json` in the data directory, next to `vision.json` (the settings of the
 vision model) and `session.key`, which signs the
 session cookies (delete it to sign everybody out). Only Gmail and Google
 Workspace accounts are accepted.

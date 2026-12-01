@@ -7,7 +7,7 @@ import { drawDarts, drawGrid, drawHandles } from "./grid";
 import type { Point } from "./homography";
 import { canvasPoint, showLoupe } from "./loupe";
 import { rectify, samplingMap } from "./rectify";
-import { secondOpinion } from "./second-opinion";
+import { llmReading, type LlmReading } from "./llm-reading";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
 import { startTabs, type Tab } from "./tabs";
 import { VIEW_SIZE } from "./view";
@@ -77,8 +77,15 @@ let generation = 0;
 let cameraOn = false;
 /** Whether frames of the running camera are available. */
 let frameReady = false;
-// `var`: drawView reads it while it is being created.
+// `var`: drawView reads them while they are being created.
+var opinion: LlmReading | undefined;
 var game: GamePanel | undefined = gamePanel(viewCanvas, loupeCanvas, drawView);
+
+/** What was seen on the board no longer fits the view. */
+function viewChanged(): void {
+  game?.restartDetection();
+  opinion?.clear();
+}
 
 async function startCamera(deviceId?: string): Promise<void> {
   if (!navigator.mediaDevices) {
@@ -138,7 +145,7 @@ function setUpFrame(): void {
     }
   }
   frameReady = true;
-  game!.restartDetection();
+  viewChanged();
   updateControls();
   statusLine.textContent = map
     ? "Calibration restored. Check the grid; drag its yellow points to adjust it."
@@ -166,7 +173,7 @@ function stopCamera(): void {
   video.srcObject = null;
   frameReady = false;
   calibration = map = null;
-  game?.restartDetection();
+  viewChanged();
   endPicking();
 }
 
@@ -264,7 +271,7 @@ function finishCalibration(): void {
     darts: [],
   };
   saveCalibration(calibration);
-  game!.restartDetection();
+  viewChanged();
   endPicking();
   statusLine.textContent = "Calibrated. Check the grid; drag its yellow points to adjust it.";
 }
@@ -304,7 +311,7 @@ function finishAdjusting(): void {
   map = samplingMap(calibrate(moved));
   calibration = { ...calibration!, clicks: moved };
   saveCalibration(calibration);
-  game!.restartDetection();
+  viewChanged();
   statusLine.textContent = "Calibration adjusted. Check that the grid matches the board.";
 }
 
@@ -380,7 +387,9 @@ function drawView(): void {
   } else {
     drawBoard(viewContext);
   }
-  // Absent while the panel, which asks for a first drawing, is being created.
+  // Under the darts of the game. Both are absent while the panel, which asks for
+  // a first drawing, is being created.
+  if (map) opinion?.draw(viewContext);
   game?.draw(viewContext);
 }
 
@@ -505,6 +514,6 @@ function viewImage(): string | null {
 }
 
 startTabs(game.active() ? "game" : "players", leaveTab);
-void secondOpinion(viewImage);
+opinion = llmReading(viewImage, game);
 void checkServer();
 refresh();

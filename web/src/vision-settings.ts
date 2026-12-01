@@ -1,4 +1,4 @@
-/** The model of the LLM second opinion, chosen by an administrator. */
+/** What is asked to the LLM that reads the board, chosen by an administrator. */
 
 import { api } from "./api";
 
@@ -6,6 +6,8 @@ interface VisionSettings {
   model: string;
   /** Empty leaves the effort to the model. */
   effort: string;
+  /** Whether the positions of the darts are asked too. */
+  positions: boolean;
   /** Whether the server has a key for the vision API. */
   enabled: boolean;
   models: string[];
@@ -15,6 +17,7 @@ interface VisionSettings {
 export async function visionSettings(): Promise<void> {
   const model = document.querySelector<HTMLSelectElement>("#vision-model")!;
   const effort = document.querySelector<HTMLSelectElement>("#vision-effort")!;
+  const positions = document.querySelector<HTMLInputElement>("#vision-positions")!;
   const status = document.querySelector<HTMLParagraphElement>("#vision-status")!;
   /** What the server last said it uses. */
   let current: VisionSettings | null = null;
@@ -33,15 +36,16 @@ export async function visionSettings(): Promise<void> {
     current = settings;
     fill(model, settings.models, settings.model);
     fill(effort, settings.efforts, settings.effort);
-    say(settings.enabled ? "" : "No API key on the server: the second opinion is off.");
+    positions.checked = settings.positions;
+    say(settings.enabled ? "" : "No API key on the server: the LLM reading is off.");
   }
 
   function lock(locked: boolean): void {
-    model.disabled = effort.disabled = locked;
+    model.disabled = effort.disabled = positions.disabled = locked;
   }
 
   async function save(): Promise<void> {
-    const chosen = { model: model.value, effort: effort.value };
+    const chosen = { model: model.value, effort: effort.value, positions: positions.checked };
     lock(true);
     try {
       show(await api<VisionSettings>("/admin/vision", "PUT", chosen));
@@ -56,6 +60,7 @@ export async function visionSettings(): Promise<void> {
 
   model.addEventListener("change", () => void save());
   effort.addEventListener("change", () => void save());
+  positions.addEventListener("change", () => void save());
   try {
     show(await api<VisionSettings>("/admin/vision"));
     lock(false);
