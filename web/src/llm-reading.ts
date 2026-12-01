@@ -42,8 +42,14 @@ export interface LlmReading {
   clear(): void;
 }
 
-/** @param viewImage the rectified view as a base64 JPEG; null without a camera. */
-export function llmReading(viewImage: () => string | null, game: GamePanel): LlmReading {
+/**
+ * @param viewImage the rectified view as a base64 JPEG, with a note for the
+ *   player about it; null without a camera.
+ */
+export function llmReading(
+  viewImage: () => { image: string; note: string } | null,
+  game: GamePanel,
+): LlmReading {
   const panel = element("#opinion");
   const toggle = element<HTMLInputElement>("#ask-llm-on");
   const button = element<HTMLButtonElement>("#ask-llm");
@@ -66,15 +72,17 @@ export function llmReading(viewImage: () => string | null, game: GamePanel): Llm
   }
 
   async function ask(): Promise<void> {
-    const image = viewImage();
-    if (!image) {
+    const view = viewImage();
+    if (!view) {
       show("Start and calibrate the camera first.");
       return;
     }
     clear();
     const request = asked;
     button.disabled = true;
-    show("Asking the LLM…");
+    const { image } = view;
+    const note = view.note && ` ${view.note}`;
+    show(`Asking the LLM…${note}`);
     const time = new Date().toLocaleTimeString("en-GB");
     let reading: Reading;
     try {
@@ -82,7 +90,7 @@ export function llmReading(viewImage: () => string | null, game: GamePanel): Llm
     } catch (error) {
       if (request !== asked) return;
       button.disabled = false;
-      show((error as Error).message);
+      show(`${(error as Error).message}${note}`);
       return;
     }
     // The volley it was about is gone.
@@ -95,7 +103,7 @@ export function llmReading(viewImage: () => string | null, game: GamePanel): Llm
       : entered
         ? ` ${entered} of ${read.length} entered: check each one.`
         : " Not entered: it takes an empty volley and auto detection off.";
-    show(describeReading(reading, time) + outcome);
+    show(describeReading(reading, time) + outcome + note);
   }
 
   toggle.addEventListener("change", () => {

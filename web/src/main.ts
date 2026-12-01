@@ -6,6 +6,7 @@ import { gamePanel, type GamePanel } from "./games/panel";
 import { drawDarts, drawGrid, drawHandles } from "./grid";
 import type { Point } from "./homography";
 import { canvasPoint, showLoupe } from "./loupe";
+import { carried, realign, rimOf } from "./realign";
 import { rectify, samplingMap } from "./rectify";
 import { llmReading, type LlmReading } from "./llm-reading";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
@@ -25,6 +26,8 @@ function element<T extends HTMLElement>(selector: string): T {
 const statusLine = element<HTMLParagraphElement>("#status");
 const startButton = element<HTMLButtonElement>("#start");
 const calibrateButton = element<HTMLButtonElement>("#calibrate");
+const realignButton = element<HTMLButtonElement>("#realign");
+const undoRealignButton = element<HTMLButtonElement>("#undo-realign");
 const undoButton = element<HTMLButtonElement>("#undo");
 const cancelButton = element<HTMLButtonElement>("#cancel");
 const addDartButton = element<HTMLButtonElement>("#add-dart");
@@ -70,6 +73,8 @@ let adjusting: {
 /** Current calibration, and the sampling map computed from it. */
 let calibration: SavedCalibration | null = null;
 let map: Float32Array | null = null;
+/** The calibration the last realignment replaced, until it can no longer apply. */
+let beforeRealign: SavedCalibration | null = null;
 const viewPixels = viewContext.createImageData(VIEW_SIZE, VIEW_SIZE);
 /** Bumped by every camera stop; a start still pending from before is dropped. */
 let generation = 0;
@@ -134,7 +139,7 @@ function setUpFrame(): void {
   // Keeps the whole frame on screen, so that every point can be clicked.
   cameraCanvas.style.maxWidth = `min(100%, calc((100vh - 21rem) * ${width / height}))`;
 
-  calibration = map = null;
+  calibration = map = beforeRealign = null;
   const saved = loadCalibration(videoTrack().label, width, height);
   if (saved) {
     try {
@@ -172,7 +177,7 @@ function stopCamera(): void {
   stopTracks(video.srcObject as MediaStream | null);
   video.srcObject = null;
   frameReady = false;
-  calibration = map = null;
+  calibration = map = beforeRealign = null;
   viewChanged();
   endPicking();
 }
@@ -194,6 +199,8 @@ function updateControls(): void {
   addDartButton.disabled = !ready || calibration!.darts.length >= MAX_DARTS;
   clearDartsButton.disabled = !ready || calibration!.darts.length === 0;
   captureButton.disabled = !ready;
+  realignButton.disabled = !ready;
+  undoRealignButton.disabled = !ready || beforeRealign === null;
 }
 
 async function listCameras(): Promise<void> {
@@ -208,10 +215,15 @@ async function listCameras(): Promise<void> {
   cameraSelect.hidden = false;
 }
 
+/** The frame the camera shows now. */
+function currentFrame(): ImageData {
+  cameraContext.drawImage(video, 0, 0);
+  return cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
+}
+
 /** Freezes the current frame to click points on it. */
 function startPicking(what: "board" | "dart"): void {
-  cameraContext.drawImage(video, 0, 0);
-  still = cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
+  still = currentFrame();
   adjusting = null;
   picking = what;
   clicks = [];
@@ -263,12 +275,14 @@ function finishCalibration(): void {
     statusLine.textContent = `${(error as Error).message}. Start again from point 1.`;
     return;
   }
+  beforeRealign = null;
   calibration = {
     camera: videoTrack().label,
     width: cameraCanvas.width,
     height: cameraCanvas.height,
     clicks: clicks!,
     darts: [],
+    rim: rimOf(still!, clicks!) ?? undefined,
   };
   saveCalibration(calibration);
   viewChanged();
@@ -309,10 +323,51 @@ function finishAdjusting(): void {
   const { clicks: moved } = adjusting!;
   cancelAdjusting();
   map = samplingMap(calibrate(moved));
-  calibration = { ...calibration!, clicks: moved };
+  // The former numbers still serve if they are now partly out of view.
+  const rim = rimOf(currentFrame(), moved) ?? calibration!.rim;
+  beforeRealign = null;
+  calibration = { ...calibration!, clicks: moved, rim };
   saveCalibration(calibration);
   viewChanged();
+  updateControls();
   statusLine.textContent = "Calibration adjusted. Check that the grid matches the board.";
+}
+
+/**
+ * Moves the calibration to where the board now is, if the camera has moved a
+ * little. Returns what the player should know, if anything.
+ */
+function realignCalibration(): string {
+  if (!calibration || !frameReady || clicks || adjusting) return "";
+  if (!calibration.rim) {
+    return "No realignment: it needs a calibration made with the numbers around the board in view.";
+  }
+  const frame = currentFrame();
+  const found = realign(frame, calibration.clicks, calibration.rim);
+  if (!found) {
+    return "Board hidden or moved too far: check the grid, and calibrate again if it is off.";
+  }
+  if (!found.better) return "";
+  const move = carried(calibration.clicks, found.clicks);
+  const darts = calibration.darts.map(({ tip, tail }) => ({ tip: move(tip), tail: move(tail) }));
+  beforeRealign = calibration;
+  calibration = { ...calibration, clicks: found.clicks, darts };
+  saveCalibration(calibration);
+  map = samplingMap(calibrate(found.clicks));
+  rectify(frame, map, viewPixels);
+  viewChanged();
+  updateControls();
+  return `Calibration realigned by ${found.shiftMm.toFixed(1)} mm: check the grid.`;
+}
+
+function undoRealign(): void {
+  calibration = beforeRealign!;
+  beforeRealign = null;
+  saveCalibration(calibration);
+  map = samplingMap(calibrate(calibration.clicks));
+  viewChanged();
+  updateControls();
+  statusLine.textContent = "Calibration from before the realignment restored.";
 }
 
 function cancelAdjusting(): void {
@@ -437,6 +492,10 @@ cameraSelect.addEventListener("change", () => {
   if (cameraOn) void startCamera(cameraSelect.value);
 });
 calibrateButton.addEventListener("click", () => startPicking("board"));
+realignButton.addEventListener("click", () => {
+  statusLine.textContent = realignCalibration() || "Calibration unchanged: no clear move seen.";
+});
+undoRealignButton.addEventListener("click", undoRealign);
 addDartButton.addEventListener("click", () => startPicking("dart"));
 clearDartsButton.addEventListener("click", clearDarts);
 captureButton.addEventListener("click", capture);
@@ -504,13 +563,17 @@ function leaveTab(tab: Tab): void {
   loupeCanvas.hidden = true;
 }
 
-/** The rectified view of the camera alone, as a base64 JPEG. */
-function viewImage(): string | null {
+/**
+ * The rectified view of the camera alone, as a base64 JPEG, realigned first if
+ * the camera has moved; with what the player should know about that.
+ */
+function viewImage(): { image: string; note: string } | null {
   if (!map || !frameReady) return null;
+  const note = realignCalibration();
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = VIEW_SIZE;
   canvas.getContext("2d")!.putImageData(viewPixels, 0, 0);
-  return canvas.toDataURL("image/jpeg", 0.92).split(",")[1];
+  return { image: canvas.toDataURL("image/jpeg", 0.92).split(",")[1], note };
 }
 
 startTabs(game.active() ? "game" : "players", leaveTab);
