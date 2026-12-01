@@ -4,7 +4,8 @@ A web app that scores steel-tip darts from a single webcam.
 
 Status: camera and calibration work, and Around the clock, Tug of war, 501 and
 Killer can be played by touching each dart on the board: a drawn
-one, or the view of a calibrated camera. Dart detection comes next.
+one, or the view of a calibrated camera. Automatic dart
+detection is experimental and still to be tuned on real images.
 
 **Capture** downloads one JSON file with the full camera image, the rectified
 view and the calibration. These files may show the room: keep them out of the

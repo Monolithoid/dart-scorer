@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+
+import type { Point } from "../homography";
+import { Detector, type Detection } from "./detector";
+import { GREY_SIZE, toGrey, type Grey } from "./image";
+import { findTip, type Lean } from "./tip";
+
+/** A board of two greys, the same at each call. */
+function board(light = 0): Grey {
+  return Uint8Array.from({ length: GREY_SIZE * GREY_SIZE }, (_, i) => {
+    const x = i % GREY_SIZE;
+    return (x % 40 < 20 ? 60 : 180) + light;
+  });
+}
+
+/** Draws a dart: a thin shaft from the tip, ending in a wide flight. */
+function withDart(image: Grey, tip: Point, tail: Point): Grey {
+  const out = image.slice();
+  const length = Math.hypot(tail.x - tip.x, tail.y - tip.y);
+  const ux = (tail.x - tip.x) / length;
+  const uy = (tail.y - tip.y) / length;
+  for (let t = 0; t <= length; t += 0.5) {
+    const half = t > 0.7 * length ? 7 : 2;
+    for (let s = -half; s <= half; s += 0.5) {
+      const x = Math.floor(tip.x + t * ux - s * uy);
+      const y = Math.floor(tip.y + t * uy + s * ux);
+      out[y * GREY_SIZE + x] = 120;
+    }
+  }
+  return out;
+}
+
+/** Shows an image long enough for it to be looked at. */
+function show(detector: Detector, image: Grey, leans: Lean[] = []): Detection | null {
+  let found: Detection | null = null;
+  for (let i = 0; i < 8; i++) found = detector.see(image, leans) ?? found;
+  return found;
+}
+
+/** Tip in grey pixels. */
+function tipOf(found: Detection | null): Point {
+  expect(found?.type).toBe("dart");
+  const { tip } = found as Extract<Detection, { type: "dart" }>;
+  return { x: tip.x / 2, y: tip.y / 2 };
+}
+
+function expectNear(actual: Point, expected: Point): void {
+  expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(3);
+}
+
+const first = { tip: { x: 150, y: 150 }, tail: { x: 230, y: 120 } };
+const second = { tip: { x: 180, y: 260 }, tail: { x: 260, y: 240 } };
+
+describe("toGrey", () => {
+  it("halves the view", () => {
+    const data = new Uint8ClampedArray(800 * 800 * 4).fill(100);
+    const grey = toGrey({ data, width: 800, height: 800 });
+    expect(grey).toHaveLength(400 * 400);
+    expect(grey[0]).toBeGreaterThanOrEqual(99);
+  });
+});
+
+describe("Detector", () => {
+  const empty = board();
+  const one = withDart(empty, first.tip, first.tail);
+  const two = withDart(one, second.tip, second.tail);
+
+  function started(): Detector {
+    const detector = new Detector();
+    detector.start();
+    expect(show(detector, empty)).toBeNull();
+    expect(detector.state).toBe("watching");
+    return detector;
+  }
+
+  it("watches nothing until told the board is empty", () => {
+    const detector = new Detector();
+    expect(show(detector, one)).toBeNull();
+    expect(show(detector, empty)).toBeNull();
+    expect(detector.state).toBe("unset");
+  });
+
+  it("watches again when the volley is reopened", () => {
+    const detector = started();
+    show(detector, one);
+    detector.endVolley();
+    detector.resumeVolley();
+    expectNear(tipOf(show(detector, two)), second.tip);
+  });
+
+  it("reports each dart once, at its tip", () => {
+    const detector = started();
+    expectNear(tipOf(show(detector, one)), first.tip);
+    expect(show(detector, one)).toBeNull();
+    expectNear(tipOf(show(detector, two)), second.tip);
+  });
+
+  it("waits for the image to be still", () => {
+    const detector = started();
+    for (let i = 0; i < 10; i++) {
+      expect(detector.see(i % 2 ? one : empty, [])).toBeNull();
+    }
+  });
+
+  it("ignores a change of the lighting", () => {
+    const detector = started();
+    expect(show(detector, board(40))).toBeNull();
+  });
+
+  it("reports the darts taken away", () => {
+    const detector = started();
+    show(detector, one);
+    expect(show(detector, empty)).toEqual({ type: "cleared" });
+    expect(show(detector, empty)).toBeNull();
+  });
+
+  it("does not take the removal of one dart for another", () => {
+    const detector = started();
+    show(detector, one);
+    show(detector, two);
+    expect(show(detector, withDart(empty, second.tip, second.tail))).toBeNull();
+  });
+
+  it("detects nothing after the volley until the board is empty", () => {
+    const detector = started();
+    show(detector, one);
+    detector.endVolley();
+    expect(show(detector, two)).toBeNull();
+    expect(detector.state).toBe("clearing");
+    expect(show(detector, empty)).toEqual({ type: "cleared" });
+    expectNear(tipOf(show(detector, one)), first.tip);
+  });
+
+  it("is blocked by a large change", () => {
+    const detector = started();
+    const hand = empty.slice();
+    for (let y = 100; y < 300; y++) hand.fill(120, y * GREY_SIZE + 100, y * GREY_SIZE + 300);
+    expect(show(detector, hand)).toBeNull();
+    expect(detector.state).toBe("blocked");
+  });
+});
+
+describe("findTip", () => {
+  /** A plain bar, from x = 100 to 180: its ends look alike. */
+  const bar: number[] = [];
+  for (let y = 200; y < 204; y++) {
+    for (let x = 100; x < 180; x++) bar.push(y * GREY_SIZE + x);
+  }
+  const lean = (dx: number): Lean => ({
+    tip: { x: 200, y: 400 },
+    tail: { x: 200 + dx, y: 400 },
+  });
+
+  it("follows the calibration dart", () => {
+    expectNear(half(findTip(bar, [lean(50)])), { x: 101, y: 202 });
+    expectNear(half(findTip(bar, [lean(-50)])), { x: 179, y: 202 });
+  });
+
+  function half({ x, y }: Point): Point {
+    return { x: x / 2, y: y / 2 };
+  }
+});
