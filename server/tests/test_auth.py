@@ -16,13 +16,18 @@ def settings(monkeypatch, tmp_path):
     monkeypatch.setenv("ADMIN_EMAILS", " Admin@gmail.com ,")
 
     def verify(credential, request, audience):
-        """Stands for Google: the credential is the email, or names a failure."""
+        """Stands for Google: the credential is "email nonce", or names a failure."""
         assert audience == "client-id"
         if credential == "forged":
             raise ValueError("bad signature")
         if credential == "offline":
             raise exceptions.TransportError("no network")
-        return {"email": credential, "email_verified": not credential.startswith("unverified")}
+        email, _, nonce = credential.partition(" ")
+        return {
+            "email": email,
+            "nonce": nonce,
+            "email_verified": not email.startswith("unverified"),
+        }
 
     monkeypatch.setattr(auth.id_token, "verify_oauth2_token", verify)
 
@@ -32,24 +37,42 @@ def browser() -> TestClient:
     return TestClient(app, base_url="https://testserver")
 
 
+def sign_in(client: TestClient, email: str):
+    """What the page does: gets a nonce, then sends a token carrying it."""
+    nonce = client.get("/api/auth/config").json()["nonce"]
+    # A named failure is sent as it is.
+    credential = email if email in ("forged", "offline") else f"{email} {nonce}"
+    return client.post("/api/auth/login", json={"credential": credential})
+
+
 def signed_in(email: str) -> TestClient:
     client = browser()
-    assert client.post("/api/auth/login", json={"credential": email}).status_code == 200
+    assert sign_in(client, email).status_code == 200
     return client
 
 
 def test_config_gives_the_client_id() -> None:
-    assert browser().get("/api/auth/config").json() == {"google_client_id": "client-id"}
+    client = browser()
+    response = client.get("/api/auth/config")
+
+    assert response.json()["google_client_id"] == "client-id"
+    assert len(response.json()["nonce"]) >= 32
+    cookie = response.headers["set-cookie"].lower()
+    assert all(flag in cookie for flag in ("httponly", "secure", "samesite=lax"))
+    # A second tab gets the same nonce; another browser, another one.
+    assert client.get("/api/auth/config").json() == response.json()
+    assert browser().get("/api/auth/config").json() != response.json()
 
 
 def test_admin_signs_in() -> None:
     client = browser()
-    response = client.post("/api/auth/login", json={"credential": "ADMIN@gmail.com"})
+    response = sign_in(client, "ADMIN@gmail.com")
 
     assert response.json() == {"email": ADMIN, "admin": True}
     cookie = response.headers["set-cookie"].lower()
     assert all(flag in cookie for flag in ("httponly", "secure", "samesite=lax"))
     assert client.get("/api/auth/me").json() == {"email": ADMIN, "admin": True}
+    assert "nonce" not in client.cookies
 
 
 @pytest.mark.parametrize(
@@ -64,25 +87,69 @@ def test_admin_signs_in() -> None:
 )
 def test_refused_sign_in(monkeypatch, credential: str, status: int) -> None:
     monkeypatch.setenv("ADMIN_EMAILS", "unverified@gmail.com,someone@example.com")
-    response = browser().post("/api/auth/login", json={"credential": credential})
+    client = browser()
+    response = sign_in(client, credential)
 
     assert response.status_code == status
-    assert "set-cookie" not in response.headers
+    assert "session" not in client.cookies
 
 
 def test_hosted_domain_signs_in(monkeypatch) -> None:
     monkeypatch.setenv("ADMIN_EMAILS", "boss@example.com")
-    claims = {"email": "boss@example.com", "email_verified": True, "hd": "example.com"}
+    client = browser()
+    claims = {
+        "email": "boss@example.com",
+        "email_verified": True,
+        "hd": "example.com",
+        "nonce": client.get("/api/auth/config").json()["nonce"],
+    }
     monkeypatch.setattr(auth.id_token, "verify_oauth2_token", lambda *_: claims)
 
-    assert signed_in("boss@example.com")
+    response = client.post("/api/auth/login", json={"credential": "token"})
+
+    assert response.status_code == 200
 
 
 def test_unconfigured_server_refuses_sign_in(monkeypatch) -> None:
+    client = browser()
+    nonce = client.get("/api/auth/config").json()["nonce"]
     monkeypatch.delenv("GOOGLE_CLIENT_ID")
-    response = browser().post("/api/auth/login", json={"credential": ADMIN})
+    response = client.post("/api/auth/login", json={"credential": f"{ADMIN} {nonce}"})
 
     assert response.status_code == 503
+
+
+def test_token_taken_from_another_browser_is_refused() -> None:
+    victim, thief = browser(), browser()
+    token = f"{ADMIN} {victim.get('/api/auth/config').json()['nonce']}"
+
+    # Without a nonce, then with its own.
+    assert thief.post("/api/auth/login", json={"credential": token}).status_code == 401
+    thief.get("/api/auth/config")
+    assert thief.post("/api/auth/login", json={"credential": token}).status_code == 401
+    # An unsigned cookie carrying the right nonce is worth nothing.
+    forger = browser()
+    forger.cookies.set("nonce", token.split()[1])
+    assert forger.post("/api/auth/login", json={"credential": token}).status_code == 401
+
+
+def test_nonce_expires(monkeypatch) -> None:
+    client = browser()
+    nonce = client.get("/api/auth/config").json()["nonce"]
+    monkeypatch.setattr(auth, "NONCE_SECONDS", -1)
+    response = client.post("/api/auth/login", json={"credential": f"{ADMIN} {nonce}"})
+
+    assert response.status_code == 401
+
+
+def test_nonce_cookie_is_no_session(monkeypatch) -> None:
+    client = browser()
+    client.get("/api/auth/config")
+    # Even if any signed value named an allowed account.
+    monkeypatch.setattr(auth, "_account", lambda value: auth.User(email=value, admin=True))
+    client.cookies.set("session", client.cookies["nonce"])
+
+    assert client.get("/api/auth/me").status_code == 401
 
 
 @pytest.mark.parametrize("cookie", [None, ADMIN, f"{ADMIN}.AAAAAA.forged"])

@@ -11,6 +11,7 @@ export interface User {
 interface GoogleId {
   initialize(options: {
     client_id: string;
+    nonce: string;
     callback: (response: { credential: string }) => void;
   }): void;
   renderButton(parent: HTMLElement, options: Record<string, string>): void;
@@ -36,17 +37,23 @@ function loadScript(): Promise<void> {
 
 /** Shows the Google button and resolves once the server accepts an account. */
 async function signIn(status: HTMLElement): Promise<User> {
-  const { google_client_id: clientId } = await api<{ google_client_id: string }>("/auth/config");
+  const { google_client_id: clientId, nonce } = await api<{
+    google_client_id: string;
+    nonce: string;
+  }>("/auth/config");
   if (!clientId) throw new Error("Google sign-in is not configured on this server.");
   await loadScript();
   return new Promise((resolve) => {
     const google = window.google!.accounts.id;
     google.initialize({
       client_id: clientId,
+      nonce,
       callback: ({ credential }) => {
         status.textContent = "Signing in…";
         api<User>("/auth/login", "POST", { credential }).then(resolve, (error: Error) => {
           status.textContent = error.message;
+          // A new page gets a new nonce.
+          document.querySelector<HTMLElement>("#retry")!.hidden = false;
         });
       },
     });
