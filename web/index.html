@@ -12,14 +12,24 @@
     <header class="top">
       <div class="top-inner">
         <h1><img src="/favicon.svg" alt="" width="40" height="40" />Dart Scorer</h1>
-        <nav aria-label="Sections">
+        <nav aria-label="Sections" hidden>
           <a href="#camera" data-tab="camera">Camera</a>
           <a href="#players" data-tab="players">Players</a>
           <a href="#game" data-tab="game">Game</a>
+          <a href="#admin" data-tab="admin" hidden>Admin</a>
         </nav>
+        <div id="account" hidden>
+          <span id="user"></span>
+          <button id="sign-out" type="button">Sign out</button>
+        </div>
       </div>
     </header>
-    <main>
+    <div id="sign-in" class="card empty" hidden>
+      <p id="sign-in-status" role="status"></p>
+      <div id="google-button"></div>
+      <button id="retry" type="button" hidden>Try again</button>
+    </div>
+    <main hidden>
       <section id="tab-camera" aria-label="Camera and calibration" hidden>
         <div class="card toolbar">
           <div class="controls">
@@ -140,9 +150,21 @@
           </div>
         </div>
       </section>
+
+      <section id="tab-admin" aria-label="Allowed accounts" hidden>
+        <div class="card">
+          <form id="allow" class="controls">
+            <input id="allow-email" type="email" required maxlength="254" autocomplete="off"
+              aria-label="Google account to allow" placeholder="name@gmail.com" />
+            <button type="submit" class="primary">Allow</button>
+          </form>
+          <p id="admin-status" class="banner" role="alert" hidden></p>
+          <ul id="accounts" aria-label="Allowed accounts"></ul>
+        </div>
+      </section>
     </main>
     <footer id="server">Checking server…</footer>
     <canvas id="loupe" width="240" height="240" hidden></canvas>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

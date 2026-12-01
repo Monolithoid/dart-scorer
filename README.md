@@ -2,6 +2,9 @@
 
 A web app that scores steel-tip darts from a single webcam.
 
+The site is only for allowed Google accounts: administrators add them in the
+**Admin** tab.
+
 The page has three tabs: **Camera** (camera and calibration), **Players** (game,
 players and teams) and **Game** (the game in progress). Players are added once
 and kept in the browser; each game picks among them.
@@ -27,8 +30,12 @@ cd server
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest
-.venv/bin/uvicorn app.main:app --reload
+.venv/bin/uvicorn app.main:app --reload --env-file ../.env
 ```
+
+Copy `.env.example` to `.env` first and fill in the
+[Google sign-in](#google-sign-in) variables: the app needs them in development
+too.
 
 Web (Node 24), in another terminal:
 
@@ -39,6 +46,22 @@ npm run dev
 ```
 
 Vite forwards `/api` to the server on port 8000.
+
+## Google sign-in
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients),
+   configure the consent screen, then create an OAuth client of type
+   **Web application**.
+2. Add the **Authorized JavaScript origins**: the HTTPS address of the site, and
+   for development `http://localhost` and `http://localhost:5173`. No redirect
+   URI and no client secret are needed.
+3. Set `GOOGLE_CLIENT_ID` to the client ID, and `ADMIN_EMAILS` to the accounts
+   that manage the others.
+
+Administrators are always allowed. The accounts they add are kept in
+`accounts.json` in the data directory, next to `session.key`, which signs the
+session cookies (delete it to sign everybody out). Only Gmail and Google
+Workspace accounts are accepted.
 
 ## Deployment with Coolify
 
@@ -54,12 +77,13 @@ Vite forwards `/api` to the server on port 8000.
    sudo chown 10001 /var/lib/dart-scorer
    ```
 
-5. Set the domain on the `dart-scorer` service (HTTPS is required for the webcam),
-   then deploy.
+5. Set the domain on the `dart-scorer` service (HTTPS is required for the webcam
+   and the sign-in) and the [Google sign-in](#google-sign-in) variables, then
+   deploy.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATA_PATH` | `/var/lib/dart-scorer` | Data directory on the server (use it in step 4) |
 | `IMAGE_TAG` | `latest` | Image version to deploy |
-
-There is no authentication yet: do not add an API key to a public deployment.
+| `GOOGLE_CLIENT_ID` | none | OAuth client ID |
+| `ADMIN_EMAILS` | none | Administrators, comma-separated |

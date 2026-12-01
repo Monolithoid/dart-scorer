@@ -9,6 +9,9 @@ services:
       # Coolify generates the domain and routes it to port 8000.
       - SERVICE_FQDN_DARTSCORER_8000
       - DATA_DIR=/data
+      # Google sign-in: without them nobody can use the site.
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
       # Listed here so that Coolify shows it among the environment variables.
       - DATA_PATH=${DATA_PATH:-/var/lib/dart-scorer}
     expose:

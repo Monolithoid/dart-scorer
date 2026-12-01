@@ -1,7 +1,11 @@
 /** The sections of the page, one on screen at a time, named by the URL hash. */
 
-export const TABS = ["camera", "players", "game"] as const;
+export const TABS = ["camera", "players", "game", "admin"] as const;
 export type Tab = (typeof TABS)[number];
+
+function link(tab: Tab): HTMLElement {
+  return document.querySelector<HTMLElement>(`nav [data-tab="${tab}"]`)!;
+}
 
 export function showTab(tab: Tab): void {
   location.hash = tab;
@@ -14,13 +18,13 @@ export function showTab(tab: Tab): void {
 export function startTabs(initial: Tab, changed: (tab: Tab) => void): void {
   let shown = initial;
   const show = () => {
-    const named = TABS.find((tab) => location.hash === `#${tab}`);
+    // A section whose link is hidden is not for this user.
+    const named = TABS.find((tab) => location.hash === `#${tab}` && !link(tab).hidden);
     shown = named ?? shown;
     for (const tab of TABS) {
       document.querySelector<HTMLElement>(`#tab-${tab}`)!.hidden = tab !== shown;
-      const link = document.querySelector(`nav [data-tab="${tab}"]`)!;
-      if (tab === shown) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
+      if (tab === shown) link(tab).setAttribute("aria-current", "page");
+      else link(tab).removeAttribute("aria-current");
     }
     changed(shown);
   };

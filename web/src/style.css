@@ -123,6 +123,20 @@ nav a[data-state="uncalibrated"]::after {
   background: var(--red);
 }
 
+#account {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+#account button {
+  border-color: #4a4438;
+  background: #2a261f;
+  color: var(--cream);
+}
+
 @media (max-width: 32rem) {
   nav {
     width: 100%;
@@ -211,7 +225,8 @@ fieldset.card legend + * {
 button,
 .button,
 select,
-input[type="text"] {
+input[type="text"],
+input[type="email"] {
   min-height: 2.75rem;
   border: 1px solid var(--line);
   border-radius: 0.6rem;
@@ -222,7 +237,8 @@ input[type="text"] {
 }
 
 select,
-input[type="text"] {
+input[type="text"],
+input[type="email"] {
   padding: 0 0.75rem;
 }
 
@@ -500,6 +516,52 @@ legend + .group {
 
 .team-b {
   --team: var(--red);
+}
+
+/* Sign-in screen and Admin tab. */
+
+#sign-in {
+  max-width: 28rem;
+  margin: 2rem auto;
+}
+
+#tab-admin {
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+#allow-email {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+#admin-status {
+  margin: 0.75rem 0 0;
+  border-left-color: var(--red);
+}
+
+#accounts {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#accounts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+#accounts span {
+  min-width: 0;
+}
+
+#accounts small {
+  color: var(--muted);
 }
 
 /* Game tab. */

@@ -13,7 +13,7 @@ Web app scoring steel-tip darts from one webcam.
 - Public repository: English, Conventional Commits.
 - No secrets, host names, IP addresses or photos in the repository.
 - Ask before pushing to `main`.
-- No authentication yet: the deployment must not hold any API key.
+- Every API route but health and sign-in depends on `auth.current_user`.
 
 ## Checks
 
