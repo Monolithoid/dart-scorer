@@ -1,4 +1,4 @@
-"""A second opinion on the board, asked to a vision model (Claude).
+"""A second opinion on the board, asked to a vision model (OpenAI).
 
 Off unless VISION_API_KEY is set. The browser sends the rectified view of the
 board; the model says what each dart scores. Nothing is stored, and the answer
@@ -11,9 +11,9 @@ import logging
 import time
 from typing import Literal
 
-import anthropic
+import openai
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app import config
 from app.auth import current_user
@@ -21,9 +21,8 @@ from app.auth import current_user
 # Largest accepted image, in base64 characters: a JPEG of the view is far smaller.
 MAX_IMAGE = 2_000_000
 TIMEOUT_SECONDS = 60.0
+# Includes the reasoning of the model, not only its short answer.
 MAX_TOKENS = 16000
-# Models for which the API can retry a declined request on another model.
-FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
 
 # The geometry of the view: see web/src/view.ts and web/src/board.ts.
 PROMPT = """\
@@ -64,6 +63,9 @@ class Image(BaseModel):
 
 
 class Dart(BaseModel):
+    # A strict schema allows no other property.
+    model_config = ConfigDict(extra="forbid")
+
     ring: Literal["bull", "outer-bull", "single", "triple", "double", "miss"]
     # 1 to 20, or 0 when the ring has no sector.
     sector: int
@@ -71,6 +73,8 @@ class Dart(BaseModel):
 
 class Darts(BaseModel):
     """What the model is asked to answer."""
+
+    model_config = ConfigDict(extra="forbid")
 
     darts: list[Dart]
 
@@ -103,46 +107,48 @@ def score(dart: Dart) -> Score:
 def ask(image: str) -> Reading:
     model = config.vision_model()
     # No retry: the player waits, and can ask again.
-    client = anthropic.Anthropic(
+    client = openai.OpenAI(
         api_key=config.vision_api_key(), timeout=TIMEOUT_SECONDS, max_retries=0
     )
-    fallback = (
-        {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-        if model in FALLBACK_MODELS
-        else {}
-    )
     start = time.monotonic()
-    response = client.beta.messages.create(
+    response = client.responses.create(
         model=model,
-        max_tokens=MAX_TOKENS,
-        messages=[
+        max_output_tokens=MAX_TOKENS,
+        # Not kept by the API for later retrieval.
+        store=False,
+        input=[
             {
                 "role": "user",
                 "content": [
                     {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": "image/jpeg", "data": image},
+                        "type": "input_image",
+                        "image_url": f"data:image/jpeg;base64,{image}",
+                        # Not reduced: the prompt gives positions in pixels.
+                        "detail": "high",
                     },
-                    {"type": "text", "text": PROMPT},
+                    {"type": "input_text", "text": PROMPT},
                 ],
             }
         ],
-        output_config={
-            "format": {"type": "json_schema", "schema": anthropic.transform_schema(Darts)}
+        text={
+            "format": {
+                "type": "json_schema",
+                "name": "darts",
+                "schema": Darts.model_json_schema(),
+                "strict": True,
+            }
         },
-        **fallback,
     )
     seconds = time.monotonic() - start
-    # Checked first: a refused or truncated answer is not the JSON asked for.
-    if response.stop_reason != "end_turn":
-        raise ValueError(f"Stop reason {response.stop_reason}")
-    text = "".join(block.text for block in response.content if block.type == "text")
-    answer = Darts.model_validate_json(text)
+    # Checked first: a truncated answer is not the JSON asked for.
+    if response.status != "completed":
+        raise ValueError(f"Status {response.status}, {response.incomplete_details}")
+    # Empty after a refusal, which is then rejected as any other text.
+    answer = Darts.model_validate_json(response.output_text)
     if len(answer.darts) > 3:
         raise ValueError(f"{len(answer.darts)} darts")
     return Reading(
         darts=[score(dart) for dart in answer.darts],
-        # The one that answered, which a fallback may have changed.
         model=response.model,
         seconds=round(seconds, 1),
         input_tokens=response.usage.input_tokens,
@@ -167,17 +173,17 @@ def read_board(body: Image) -> Reading:
         raise HTTPException(422, "Not a JPEG image.")
     try:
         return ask(body.image)
-    except anthropic.APITimeoutError as error:
+    except openai.APITimeoutError as error:
         raise HTTPException(504, "The vision model took too long.") from error
-    except anthropic.APIStatusError as error:
+    except openai.APIStatusError as error:
         # The details stay in the server log: they may describe the account.
         log.warning("Vision API error %s: %s", error.status_code, error.message)
         raise HTTPException(502, f"The vision API refused the call ({error.status_code}).") from error
-    except anthropic.APIConnectionError as error:
+    except openai.APIConnectionError as error:
         raise HTTPException(502, "The vision API is unreachable.") from error
     except ValueError as error:
         log.warning("Vision answer rejected: %s", error)
         raise HTTPException(502, "The vision model gave no usable answer.") from error
-    except anthropic.AnthropicError as error:
+    except openai.OpenAIError as error:
         log.warning("Vision API failure: %s", error)
         raise HTTPException(502, "The vision API call failed.") from error

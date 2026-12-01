@@ -20,7 +20,7 @@ def vision_api_key() -> str:
 
 
 def vision_model() -> str:
-    return os.environ.get("VISION_MODEL", "").strip() or "claude-opus-5-5"
+    return os.environ.get("VISION_MODEL", "").strip() or "gpt-6.2-astra"
 
 
 def data_dir() -> Path:

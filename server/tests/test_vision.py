@@ -2,8 +2,8 @@ import base64
 import json
 from types import SimpleNamespace
 
-import anthropic
 import httpx2
+import openai
 import pytest
 
 from app import vision
@@ -18,7 +18,7 @@ def configured(monkeypatch):
     monkeypatch.delenv("VISION_MODEL", raising=False)
 
 
-def model(monkeypatch, darts=(), stop_reason="end_turn", text=None, error=None) -> list[dict]:
+def model(monkeypatch, darts=(), status="completed", text=None, error=None) -> list[dict]:
     """Stands for the API; returns the requests it receives."""
     calls: list[dict] = []
     answer = json.dumps({"darts": [{"ring": r, "sector": s} for r, s in darts]})
@@ -28,17 +28,18 @@ def model(monkeypatch, darts=(), stop_reason="end_turn", text=None, error=None) 
         if error:
             raise error
         return SimpleNamespace(
-            stop_reason=stop_reason,
-            content=[SimpleNamespace(type="text", text=text if text is not None else answer)],
+            status=status,
+            incomplete_details=None,
+            output_text=text if text is not None else answer,
             model=request["model"],
             usage=SimpleNamespace(input_tokens=1000, output_tokens=50),
         )
 
     def client(**options):
         assert options["api_key"] == "key"
-        return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+        return SimpleNamespace(responses=SimpleNamespace(create=create))
 
-    monkeypatch.setattr(vision.anthropic, "Anthropic", client)
+    monkeypatch.setattr(vision.openai, "OpenAI", client)
     return calls
 
 
@@ -58,23 +59,26 @@ def test_reads_the_darts(monkeypatch) -> None:
         {"ring": "single", "sector": 2, "points": 2},
     ]
     assert response.json()["input_tokens"] == 1000
-    assert calls[0]["model"] == "claude-opus-5-5"
-    assert calls[0]["fallbacks"] == "default"
-    assert calls[0]["messages"][0]["content"][0]["source"]["data"] == JPEG
+    assert calls[0]["model"] == "gpt-6.2-astra"
+    assert calls[0]["store"] is False
+    sent = calls[0]["input"][0]["content"][0]
+    assert sent["image_url"] == f"data:image/jpeg;base64,{JPEG}"
+    schema = calls[0]["text"]["format"]["schema"]
+    assert schema["additionalProperties"] is False
+    assert schema["$defs"]["Dart"]["additionalProperties"] is False
 
 
 def test_model_is_a_setting(monkeypatch) -> None:
-    monkeypatch.setenv("VISION_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("VISION_MODEL", "gpt-6-luna")
     calls = model(monkeypatch)
 
     assert read().json()["darts"] == []
-    assert calls[0]["model"] == "claude-haiku-5-5"
-    assert "fallbacks" not in calls[0]
+    assert calls[0]["model"] == "gpt-6-luna"
 
 
 def test_status(monkeypatch) -> None:
     client = signed_in(ADMIN)
-    assert client.get("/api/vision").json() == {"enabled": True, "model": "claude-opus-5-5"}
+    assert client.get("/api/vision").json() == {"enabled": True, "model": "gpt-6.2-astra"}
     monkeypatch.delenv("VISION_API_KEY")
     assert client.get("/api/vision").json()["enabled"] is False
 
@@ -113,8 +117,8 @@ def test_refuses_anything_but_a_jpeg(monkeypatch, image: str) -> None:
         {"darts": [("single", 0)]},
         {"darts": [("double", 21)]},
         {"darts": [("miss", 0)] * 4},
-        {"stop_reason": "refusal", "text": "I cannot help."},
-        {"stop_reason": "max_tokens", "text": '{"darts": ['},
+        {"text": ""},
+        {"status": "incomplete", "text": '{"darts": ['},
         {"text": "I cannot tell."},
     ],
 )
@@ -124,19 +128,21 @@ def test_unusable_answer(monkeypatch, answer: dict) -> None:
     assert read().status_code == 502
 
 
-def status_error() -> anthropic.APIStatusError:
-    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
-    response = httpx2.Response(401, request=request)
-    return anthropic.AuthenticationError("secret detail", response=response, body=None)
+REQUEST = httpx2.Request("POST", "https://api.openai.com/v1/responses")
+
+
+def status_error() -> openai.APIStatusError:
+    response = httpx2.Response(401, request=REQUEST)
+    return openai.AuthenticationError("secret detail", response=response, body=None)
 
 
 @pytest.mark.parametrize(
     ("error", "status"),
     [
         (status_error(), 502),
-        (anthropic.APITimeoutError(request=None), 504),
-        (anthropic.APIConnectionError(request=None), 502),
-        (anthropic.AnthropicError("secret detail"), 502),
+        (openai.APITimeoutError(request=REQUEST), 504),
+        (openai.APIConnectionError(request=REQUEST), 502),
+        (openai.OpenAIError("secret detail"), 502),
     ],
 )
 def test_api_failure(monkeypatch, error: Exception, status: int) -> None:

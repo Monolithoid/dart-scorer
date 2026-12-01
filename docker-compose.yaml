@@ -12,7 +12,7 @@ services:
       # Google sign-in: without them nobody can use the site.
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - ADMIN_EMAILS=${ADMIN_EMAILS:-}
-      # Optional vision model: an Anthropic API key turns it on.
+      # Optional vision model: an OpenAI API key turns it on.
       - VISION_API_KEY=${VISION_API_KEY:-}
       - VISION_MODEL=${VISION_MODEL:-}
       # Listed here so that Coolify shows it among the environment variables.

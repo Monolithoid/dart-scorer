@@ -23,15 +23,15 @@ repository.
 
 ## Vision model (experimental)
 
-With an Anthropic API key in `VISION_API_KEY`, the **Game** tab offers an **LLM
+With an OpenAI API key in `VISION_API_KEY`, the **Game** tab offers an **LLM
 second opinion**, off until checked: **Ask the LLM** sends the rectified view of
-the board to a Claude model and shows what it reads next to the darts entered. It
+the board to an OpenAI model and shows what it reads next to the darts entered. It
 changes no score, and the server stores neither the image nor the answer. Only
 the rectified view leaves the browser; it may still show a little of what
 surrounds the board.
 
 Every allowed account can use it, without a quota, on the owner of the key's
-bill. `VISION_MODEL` picks the model (default `claude-opus-5-5`).
+bill. `VISION_MODEL` picks the model (default `gpt-6.2-astra`).
 
 ## Development
 
@@ -99,5 +99,5 @@ Workspace accounts are accepted.
 | `IMAGE_TAG` | `latest` | Image version to deploy |
 | `GOOGLE_CLIENT_ID` | none | OAuth client ID |
 | `ADMIN_EMAILS` | none | Administrators, comma-separated |
-| `VISION_API_KEY` | none | Anthropic API key; empty turns the vision model off |
-| `VISION_MODEL` | `claude-opus-5-5` | Vision model |
+| `VISION_API_KEY` | none | OpenAI API key; empty turns the vision model off |
+| `VISION_MODEL` | `gpt-6.2-astra` | Vision model |
