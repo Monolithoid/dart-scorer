@@ -107,6 +107,23 @@ describe("Detector", () => {
     expect(show(detector, board(40))).toBeNull();
   });
 
+  it("follows a faint end towards the tip", () => {
+    const detector = started();
+    // The 25 mm nearest to the tip barely differ from the board.
+    const image = one.slice();
+    const length = Math.hypot(first.tail.x - first.tip.x, first.tail.y - first.tip.y);
+    for (let i = 0; i < image.length; i++) {
+      const x = (i % GREY_SIZE) - first.tip.x;
+      const y = Math.floor(i / GREY_SIZE) - first.tip.y;
+      const along =
+        (x * (first.tail.x - first.tip.x) + y * (first.tail.y - first.tip.y)) / length;
+      if (image[i] !== empty[i] && along < 25) {
+        image[i] = empty[i] + (image[i] > empty[i] ? 20 : -20);
+      }
+    }
+    expectNear(tipOf(show(detector, image)), first.tip);
+  });
+
   it("reports the darts taken away", () => {
     const detector = started();
     show(detector, one);

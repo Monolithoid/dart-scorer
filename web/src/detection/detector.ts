@@ -4,7 +4,7 @@
  */
 
 import type { Point } from "../homography";
-import { change, largestShape, WATCHED_AREA, type Grey } from "./image";
+import { change, FAINT_THRESHOLD, largestShape, WATCHED_AREA, type Grey } from "./image";
 import { findTip, type Lean } from "./tip";
 
 /** Successive images without movement before the board is looked at. */
@@ -98,7 +98,8 @@ export class Detector {
     }
     if (this.state === "clearing") return null;
 
-    const { mask, area } = change(this.reference!, image);
+    const before = this.reference!;
+    const { mask, area } = change(before, image);
     if (area > MAX_CHANGE_SHARE * WATCHED_AREA) {
       this.state = "blocked";
       return null;
@@ -117,6 +118,7 @@ export class Detector {
     this.reference = image;
     if (restored > REMOVAL_SHARE * shape.length) return null;
     this.occupied = true;
-    return { type: "dart", tip: findTip(shape, leans) };
+    const faint = change(before, image, FAINT_THRESHOLD).mask;
+    return { type: "dart", tip: findTip(shape, leans, faint) };
   }
 }
