@@ -32,6 +32,9 @@ surrounds the board.
 
 Every allowed account can use it, without a quota, on the owner of the key's
 bill. `VISION_MODEL` picks the model (default `gpt-6.2-astra`).
+`VISION_EFFORT` sets its reasoning effort (`low`, `medium`, `high`…): a lower one
+should answer sooner, maybe less accurately. The values accepted depend on the
+model.
 
 ## Development
 
@@ -101,3 +104,4 @@ Workspace accounts are accepted.
 | `ADMIN_EMAILS` | none | Administrators, comma-separated |
 | `VISION_API_KEY` | none | OpenAI API key; empty turns the vision model off |
 | `VISION_MODEL` | `gpt-6.2-astra` | Vision model |
+| `VISION_EFFORT` | the model's | Reasoning effort of the vision model |

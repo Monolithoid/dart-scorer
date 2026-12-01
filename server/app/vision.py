@@ -88,6 +88,8 @@ class Score(BaseModel):
 class Reading(BaseModel):
     darts: list[Score]
     model: str
+    # Empty when the model chooses.
+    effort: str
     seconds: float
     input_tokens: int
     output_tokens: int
@@ -106,6 +108,7 @@ def score(dart: Dart) -> Score:
 
 def ask(image: str) -> Reading:
     model = config.vision_model()
+    effort = config.vision_effort()
     # No retry: the player waits, and can ask again.
     client = openai.OpenAI(
         api_key=config.vision_api_key(), timeout=TIMEOUT_SECONDS, max_retries=0
@@ -113,6 +116,8 @@ def ask(image: str) -> Reading:
     start = time.monotonic()
     response = client.responses.create(
         model=model,
+        # The accepted values depend on the model: the API refuses the others.
+        **({"reasoning": {"effort": effort}} if effort else {}),
         max_output_tokens=MAX_TOKENS,
         # Not kept by the API for later retrieval.
         store=False,
@@ -150,6 +155,7 @@ def ask(image: str) -> Reading:
     return Reading(
         darts=[score(dart) for dart in answer.darts],
         model=response.model,
+        effort=effort,
         seconds=round(seconds, 1),
         input_tokens=response.usage.input_tokens,
         output_tokens=response.usage.output_tokens,

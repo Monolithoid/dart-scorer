@@ -15,6 +15,7 @@ services:
       # Optional vision model: an OpenAI API key turns it on.
       - VISION_API_KEY=${VISION_API_KEY:-}
       - VISION_MODEL=${VISION_MODEL:-}
+      - VISION_EFFORT=${VISION_EFFORT:-}
       # Listed here so that Coolify shows it among the environment variables.
       - DATA_PATH=${DATA_PATH:-/var/lib/dart-scorer}
     expose:

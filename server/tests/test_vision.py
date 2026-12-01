@@ -16,6 +16,7 @@ JPEG = base64.b64encode(b"\xff\xd8\xff and the rest").decode()
 def configured(monkeypatch):
     monkeypatch.setenv("VISION_API_KEY", "key")
     monkeypatch.delenv("VISION_MODEL", raising=False)
+    monkeypatch.delenv("VISION_EFFORT", raising=False)
 
 
 def model(monkeypatch, darts=(), status="completed", text=None, error=None) -> list[dict]:
@@ -74,6 +75,16 @@ def test_model_is_a_setting(monkeypatch) -> None:
 
     assert read().json()["darts"] == []
     assert calls[0]["model"] == "gpt-6-luna"
+
+
+def test_effort_is_a_setting(monkeypatch) -> None:
+    calls = model(monkeypatch)
+
+    assert read().json()["effort"] == ""
+    assert "reasoning" not in calls[0]
+    monkeypatch.setenv("VISION_EFFORT", " Low ")
+    assert read().json()["effort"] == "low"
+    assert calls[1]["reasoning"] == {"effort": "low"}
 
 
 def test_status(monkeypatch) -> None:
