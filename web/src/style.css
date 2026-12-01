@@ -636,6 +636,23 @@ legend + .group {
   font-size: 1.15rem;
 }
 
+kbd {
+  margin-left: 0.75rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 0.35rem;
+  font: inherit;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+/* No keyboard to speak of on a touch screen. */
+@media (pointer: coarse) {
+  kbd {
+    display: none;
+  }
+}
+
 .detection {
   display: flex;
   flex-wrap: wrap;

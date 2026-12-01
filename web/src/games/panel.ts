@@ -28,6 +28,7 @@ import { rosterPanel } from "./roster-panel";
 import { isDrafting, rulesOf, type SavedMatch } from "./setup";
 import { loadMatch, saveMatch } from "./storage";
 import { TEAM_NAMES } from "./tug";
+import { keepPlayed } from "./x01";
 
 /** How close to a marker, in screen pixels, a press grabs it instead of adding a dart. */
 const GRAB_WHILE_ADDING = 6;
@@ -146,7 +147,6 @@ export function gamePanel(
   /** Adapts the setup form to the chosen game. */
   function showSetup(): void {
     const game = chosenGame();
-    doubleOutLabel.hidden = game !== "501";
     // Tug of war is played by two teams of any size.
     const tug = game === "tug";
     rosterTitle.textContent = tug ? "Teams" : "Players";
@@ -236,6 +236,7 @@ export function gamePanel(
     randomButton.hidden = !drafting;
     reopenButton.textContent = drafting ? "Undo sector" : "Previous volley";
     if (isDrafting(saved)) {
+      doubleOutLabel.hidden = true;
       showRope(undefined);
       const next = saved.sectors.length;
       showScores(
@@ -250,6 +251,8 @@ export function gamePanel(
       return;
     }
     const situation = rules()(match);
+    doubleOutLabel.hidden = saved.game !== "501";
+    if (saved.game === "501") doubleOut.checked = saved.doubleOut;
 
     showScores(situation.scores, situation.player, situation.details);
     showRope(situation.rope);
@@ -276,7 +279,7 @@ export function gamePanel(
     const over = situation.winner !== null;
     missButton.disabled = over || (selected === null && !canAddDart(match, rules()));
     removeButton.disabled = over || selected === null;
-    nextButton.disabled = over;
+    nextButton.disabled = doubleOut.disabled = over;
     reopenButton.disabled = !canReopenVolley(match);
     redraw();
   }
@@ -404,8 +407,32 @@ export function gamePanel(
       return;
     }
     detector.resumeVolley();
-    update(reopenVolley(saved!.match));
+    const match = reopenVolley(saved!.match);
+    // The reopened volley is played again, under the current setting.
+    if (saved!.game === "501") {
+      saved = { ...saved!, played: saved!.played?.slice(0, match.volleys.length) };
+    }
+    update(match);
   });
+  // Applies from the current volley on.
+  doubleOut.addEventListener("change", () => {
+    if (saved?.game !== "501") return;
+    const played = keepPlayed(saved.doubleOut, saved.played ?? [], saved.match.volleys.length);
+    saved = { ...saved, doubleOut: doubleOut.checked, played };
+    update(saved.match);
+  });
+  // Space validates the volley, whichever control of the game has the focus.
+  for (const type of ["keydown", "keyup"] as const) {
+    document.addEventListener(type, (event) => {
+      const { key, ctrlKey, altKey, metaKey } = event;
+      if (key !== " " || ctrlKey || altKey || metaKey) return;
+      // Not shown: another tab is on screen, or sectors are being drafted.
+      if (nextButton.offsetParent === null) return;
+      // Neither scrolls the page nor presses the focused button.
+      event.preventDefault();
+      if (type === "keydown" && !event.repeat && !aiming) nextButton.click();
+    });
+  }
   endButton.addEventListener("click", () => {
     if (!isOver() && !confirm("End this game? Its scores will be lost.")) return;
     saved = selected = null;
