@@ -48,7 +48,6 @@
           <ol id="scores"></ol>
           <ol id="rope" aria-label="Numbers held by each team" hidden></ol>
           <p id="volley" aria-live="polite"></p>
-          <p id="view-hint">Start the camera and calibrate to place darts on the board.</p>
           <div class="controls">
             <div id="darts" class="controls"></div>
             <button id="random-sector" type="button" hidden>Random sector</button>
@@ -62,8 +61,8 @@
       </section>
       <p id="status" role="status">The image stays in your browser.</p>
       <div class="images">
-        <canvas id="frame" width="640" height="360" aria-label="Camera image"></canvas>
-        <canvas id="view" aria-label="Rectified view of the board" hidden></canvas>
+        <canvas id="frame" width="640" height="360" aria-label="Camera image" hidden></canvas>
+        <canvas id="view" aria-label="Board"></canvas>
       </div>
       <canvas id="loupe" width="240" height="240" hidden></canvas>
     </main>
