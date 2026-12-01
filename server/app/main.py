@@ -6,13 +6,14 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import admin, auth
+from app import admin, auth, vision
 
 # No generated documentation: it would describe the API to anyone.
 app = FastAPI(title="Dart Scorer", docs_url=None, redoc_url=None, openapi_url=None)
 # Any other API route must depend on auth.current_user.
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(vision.router)
 
 
 @app.get("/api/health")

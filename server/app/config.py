@@ -14,5 +14,14 @@ def admin_emails() -> set[str]:
     return {name.strip().lower() for name in names if name.strip()}
 
 
+def vision_api_key() -> str:
+    """Key of the vision API; empty turns the vision model off."""
+    return os.environ.get("VISION_API_KEY", "").strip()
+
+
+def vision_model() -> str:
+    return os.environ.get("VISION_MODEL", "").strip() or "gpt-6.2-astra"
+
+
 def data_dir() -> Path:
     return Path(os.environ.get("DATA_DIR") or Path(__file__).parents[2] / "data")

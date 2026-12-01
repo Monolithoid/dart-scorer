@@ -146,6 +146,13 @@
                 <button id="board-empty" type="button" disabled>Board is empty</button>
                 <span id="detection" aria-live="polite"></span>
               </div>
+              <div id="opinion" class="detection" hidden>
+                <label class="check">
+                  <input id="ask-llm-on" type="checkbox" /> LLM second opinion (experimental)
+                </label>
+                <button id="ask-llm" type="button" hidden>Ask the LLM</button>
+                <span id="llm-answer" aria-live="polite" hidden></span>
+              </div>
             </div>
           </div>
         </div>

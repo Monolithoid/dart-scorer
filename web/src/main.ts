@@ -7,6 +7,7 @@ import { drawDarts, drawGrid, drawHandles } from "./grid";
 import type { Point } from "./homography";
 import { canvasPoint, showLoupe } from "./loupe";
 import { rectify, samplingMap } from "./rectify";
+import { secondOpinion } from "./second-opinion";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
 import { startTabs, type Tab } from "./tabs";
 import { VIEW_SIZE } from "./view";
@@ -494,6 +495,16 @@ function leaveTab(tab: Tab): void {
   loupeCanvas.hidden = true;
 }
 
+/** The rectified view of the camera alone, as a base64 JPEG. */
+function viewImage(): string | null {
+  if (!map || !frameReady) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = VIEW_SIZE;
+  canvas.getContext("2d")!.putImageData(viewPixels, 0, 0);
+  return canvas.toDataURL("image/jpeg", 0.92).split(",")[1];
+}
+
 startTabs(game.active() ? "game" : "players", leaveTab);
+void secondOpinion(viewImage);
 void checkServer();
 refresh();
