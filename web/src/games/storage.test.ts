@@ -19,6 +19,11 @@ describe("parseMatch", () => {
     expect(parseMatch(JSON.stringify(killer))).toEqual(killer);
   });
 
+  it("reads an around the clock match", () => {
+    const clock = { game: "clock", match };
+    expect(parseMatch(JSON.stringify(clock))).toEqual(clock);
+  });
+
   const tug = {
     game: "tug",
     teams: [["A"], []],

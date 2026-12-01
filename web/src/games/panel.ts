@@ -138,6 +138,7 @@ export function gamePanel(
       (input, i) => input.value.trim() || `Player ${i + 1}`,
     );
     const match = newMatch(players);
+    if (gameSelect.value === "clock") return { game: "clock", match };
     return gameSelect.value === "killer"
       ? { game: "killer", sectors: [], match }
       : { game: "501", doubleOut: doubleOut.checked, match };

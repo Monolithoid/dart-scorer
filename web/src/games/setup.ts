@@ -1,5 +1,6 @@
 /** The games on offer and what each needs to be set up. */
 
+import { clockRules } from "./clock";
 import { killerRules } from "./killer";
 import type { Match, Rules } from "./match";
 import { tugRules, type Team } from "./tug";
@@ -7,6 +8,7 @@ import { x01Rules } from "./x01";
 
 export type SavedMatch = { match: Match } & (
   | { game: "501"; doubleOut: boolean }
+  | { game: "clock" }
   /** `sectors` fills up during the draft, one player at a time. */
   | { game: "killer"; sectors: number[] }
   /** The players of the match are the two teams, listed here by member. */
@@ -27,6 +29,8 @@ export function rulesOf(saved: SavedMatch): Rules {
       return x01Rules(saved.doubleOut);
     case "killer":
       return killerRules(saved.sectors);
+    case "clock":
+      return clockRules;
     case "tug":
       return tugRules(saved.teams, saved.first);
   }
