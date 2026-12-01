@@ -2,8 +2,8 @@
 
 A web app that scores steel-tip darts from a single webcam.
 
-Status: camera and calibration work, and 501 can be played by placing each dart
-on the board view. Dart detection comes next.
+Status: camera and calibration work, and 501 and Killer can be played by placing
+each dart on the board view. Dart detection comes next.
 
 **Capture** downloads one JSON file with the full camera image, the rectified
 view and the calibration. These files may show the room: keep them out of the

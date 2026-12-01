@@ -25,12 +25,14 @@
       </div>
       <section aria-label="Game">
         <form id="setup" class="controls">
-          <input name="player" aria-label="Player 1" placeholder="Player 1" maxlength="20" />
-          <input name="player" aria-label="Player 2" placeholder="Player 2" maxlength="20" />
-          <input name="player" aria-label="Player 3" placeholder="Player 3" maxlength="20" />
-          <input name="player" aria-label="Player 4" placeholder="Player 4" maxlength="20" />
-          <label><input id="double-out" type="checkbox" checked /> Double out</label>
-          <button type="submit">Start 501</button>
+          <select id="game" aria-label="Game">
+            <option value="501">501</option>
+            <option value="killer">Killer</option>
+          </select>
+          <select id="player-count" aria-label="Number of players"></select>
+          <div id="names" class="controls"></div>
+          <label id="double-out-label"><input id="double-out" type="checkbox" checked /> Double out</label>
+          <button type="submit">Start game</button>
         </form>
         <div id="play" hidden>
           <ol id="scores"></ol>
@@ -38,6 +40,7 @@
           <p id="view-hint">Start the camera and calibrate to place darts on the board.</p>
           <div class="controls">
             <div id="darts" class="controls"></div>
+            <button id="random-sector" type="button" hidden>Random sector</button>
             <button id="miss" type="button">Miss</button>
             <button id="remove-dart" type="button">Remove dart</button>
             <button id="next-volley" type="button">Next volley</button>

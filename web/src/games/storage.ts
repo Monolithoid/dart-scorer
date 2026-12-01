@@ -1,14 +1,11 @@
 /** The match in progress kept in the browser, so a reload does not lose it. */
 
-import { DARTS_PER_VOLLEY, MAX_PLAYERS, type Dart, type Match } from "./match";
+import { SECTORS } from "../board";
+import { MIN_PLAYERS } from "./killer";
+import { DARTS_PER_VOLLEY, MAX_PLAYERS, type Dart } from "./match";
+import type { SavedMatch } from "./setup";
 
 const KEY = "dart-scorer.match.v1";
-
-export interface SavedMatch {
-  game: "501";
-  doubleOut: boolean;
-  match: Match;
-}
 
 export function saveMatch(saved: SavedMatch | null): void {
   try {
@@ -31,7 +28,7 @@ export function loadMatch(): SavedMatch | null {
 export function parseMatch(text: string | null): SavedMatch | null {
   try {
     const saved = JSON.parse(text ?? "null") as SavedMatch | null;
-    if (saved?.game !== "501" || typeof saved.doubleOut !== "boolean") return null;
+    if (!saved) return null;
     const { players, volleys, current } = saved.match;
     const usable =
       Array.isArray(players) &&
@@ -40,11 +37,26 @@ export function parseMatch(text: string | null): SavedMatch | null {
       players.every((name) => typeof name === "string") &&
       Array.isArray(volleys) &&
       volleys.every(isVolley) &&
-      isVolley(current);
+      isVolley(current) &&
+      isSetUp(saved);
     return usable ? saved : null;
   } catch {
     return null;
   }
+}
+
+/** Whether the settings of the game are sound. */
+function isSetUp(saved: SavedMatch): boolean {
+  if (saved.game === "501") return typeof saved.doubleOut === "boolean";
+  if (saved.game !== "killer") return false;
+  const { sectors, match } = saved;
+  return (
+    match.players.length >= MIN_PLAYERS &&
+    Array.isArray(sectors) &&
+    sectors.length <= match.players.length &&
+    new Set(sectors).size === sectors.length &&
+    sectors.every((sector) => (SECTORS as readonly number[]).includes(sector))
+  );
 }
 
 function isVolley(volley: unknown): boolean {
