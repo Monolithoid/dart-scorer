@@ -30,7 +30,7 @@ export function applyHomography(h: Homography, { x, y }: Point): Point {
 }
 
 /** Gaussian elimination with partial pivoting on an augmented n x (n+1) matrix. */
-function solve(rows: number[][]): number[] {
+export function solve(rows: number[][]): number[] {
   const n = rows.length;
   for (let column = 0; column < n; column++) {
     let pivot = column;

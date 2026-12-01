@@ -17,6 +17,15 @@ detection is experimental and still to be tuned on real images.
 A calibration is adjusted on the rectified view of the **Camera** tab: drag each
 of the 4 yellow points to where the board shows it.
 
+If the camera slips a little, **Realign** looks for the board around its last
+place and fits the calibration to the edges of the sectors and rings; asking the
+LLM does the same first. A calibration is replaced only if the new one fits
+clearly better, so a very small move may be left alone. The numbers around the
+board, remembered at calibration, guard against a board turned onto the wrong
+sectors: calibrate with them in view and the darts out. **Undo realign** brings
+back the calibration replaced last. A large move needs new clicks, as does a
+calibration made before this feature. Tried on a few images and on simulated moves only.
+
 **Capture** downloads one JSON file with the full camera image, the rectified
 view and the calibration. These files may show the room: keep them out of the
 repository.

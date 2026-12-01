@@ -1,6 +1,7 @@
 /** The calibration kept in the browser, so a reload does not lose it. */
 
 import type { Point } from "./homography";
+import { RIM_LENGTH } from "./realign";
 
 const KEY = "dart-scorer.calibration.v1";
 
@@ -15,6 +16,11 @@ export interface SavedCalibration {
   clicks: Point[];
   /** Darts clicked on to show how they lean in this camera's image. */
   darts: DartClick[];
+  /**
+   * The number ring as seen at calibration, to realign it later. Absent from a
+   * calibration made before realignment existed.
+   */
+  rim?: number[];
 }
 
 /** The two ends of a planted dart, in camera pixels. */
@@ -42,7 +48,10 @@ export function loadCalibration(
     const matches =
       saved?.camera === camera && saved.width === width && saved.height === height;
     if (!matches || !Array.isArray(saved.clicks)) return null;
-    return { ...saved, darts: Array.isArray(saved.darts) ? saved.darts : [] };
+    const { rim, darts, ...rest } = saved;
+    const usable =
+      Array.isArray(rim) && rim.length === RIM_LENGTH && rim.every((v) => Number.isFinite(v));
+    return { ...rest, darts: Array.isArray(darts) ? darts : [], ...(usable ? { rim } : {}) };
   } catch {
     return null;
   }
