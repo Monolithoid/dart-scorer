@@ -26,9 +26,14 @@
       <section aria-label="Game">
         <form id="setup" class="controls">
           <select id="game" aria-label="Game">
-            <option value="501">501</option>
-            <option value="killer">Killer</option>
-            <option value="tug">Tug of war</option>
+            <optgroup label="Training">
+              <option value="clock">Around the clock</option>
+              <option value="tug">Tug of war</option>
+            </optgroup>
+            <optgroup label="Advanced">
+              <option value="501" selected>501</option>
+              <option value="killer">Killer</option>
+            </optgroup>
           </select>
           <select id="player-count" aria-label="Number of players"></select>
           <div id="names" class="controls"></div>
