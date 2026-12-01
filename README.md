@@ -11,6 +11,9 @@ Killer can be played by touching each dart on the board: a drawn
 one, or the view of a calibrated camera. Automatic dart
 detection is experimental and still to be tuned on real images.
 
+A calibration is adjusted on the rectified view of the **Camera** tab: drag each
+of the 4 yellow points to where the board shows it.
+
 **Capture** downloads one JSON file with the full camera image, the rectified
 view and the calibration. These files may show the room: keep them out of the
 repository.

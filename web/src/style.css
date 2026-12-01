@@ -339,6 +339,9 @@ input[type="radio"] {
   flex: 2 1 20rem;
   min-width: 0;
   max-width: min(100%, calc(100vh - 2rem));
+  cursor: grab;
+  /* Touches drag the calibration points instead of scrolling. */
+  touch-action: none;
 }
 
 /* Players tab. */

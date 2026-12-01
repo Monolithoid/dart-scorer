@@ -1,8 +1,9 @@
+import { HANDLES, moveLandmark, outlineProjection } from "./adjust";
 import { calibrate, LANDMARKS } from "./calibration";
 import { captureFileName, captureRecord, dartsInView } from "./capture";
 import { drawBoard } from "./drawn-board";
 import { gamePanel, type GamePanel } from "./games/panel";
-import { drawDarts, drawGrid } from "./grid";
+import { drawDarts, drawGrid, drawHandles } from "./grid";
 import type { Point } from "./homography";
 import { canvasPoint, showLoupe } from "./loupe";
 import { rectify, samplingMap } from "./rectify";
@@ -13,6 +14,8 @@ import { VIEW_SIZE } from "./view";
 /** Delay between two refreshes of the rectified view. */
 const REFRESH_MS = 100;
 const MAX_DARTS = 3;
+/** Distance within which a press grabs a calibration point, in screen pixels. */
+const GRAB_PX = 32;
 
 function element<T extends HTMLElement>(selector: string): T {
   return document.querySelector<T>(selector)!;
@@ -52,6 +55,17 @@ let clicks: Point[] | null = null;
 let picking: "board" | "dart" = "board";
 /** Still frame being clicked on. */
 let still: ImageData | null = null;
+/**
+ * Calibration point being dragged on the preview. The offset from the pointer
+ * to the point is kept, so that grabbing it does not move it.
+ */
+let adjusting: {
+  index: number;
+  offset: Point;
+  pointer: number;
+  /** Calibration clicks if the pointer is released here. */
+  clicks: Point[];
+} | null = null;
 /** Current calibration, and the sampling map computed from it. */
 let calibration: SavedCalibration | null = null;
 let map: Float32Array | null = null;
@@ -126,7 +140,7 @@ function setUpFrame(): void {
   game!.restartDetection();
   updateControls();
   statusLine.textContent = map
-    ? "Calibration restored. Check that the grid matches the board."
+    ? "Calibration restored. Check the grid; drag its yellow points to adjust it."
     : "Press “Calibrate” when the whole board is visible.";
 }
 
@@ -156,6 +170,7 @@ function stopCamera(): void {
 }
 
 function endPicking(): void {
+  adjusting = null;
   clicks = still = null;
   loupeCanvas.hidden = true;
   updateControls();
@@ -189,6 +204,7 @@ async function listCameras(): Promise<void> {
 function startPicking(what: "board" | "dart"): void {
   cameraContext.drawImage(video, 0, 0);
   still = cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
+  adjusting = null;
   picking = what;
   clicks = [];
   showPickingStep();
@@ -249,7 +265,7 @@ function finishCalibration(): void {
   saveCalibration(calibration);
   game!.restartDetection();
   endPicking();
-  statusLine.textContent = "Calibrated. Check that the grid matches the board.";
+  statusLine.textContent = "Calibrated. Check the grid; drag its yellow points to adjust it.";
 }
 
 function finishDart(): void {
@@ -265,6 +281,35 @@ function clearDarts(): void {
   saveCalibration(calibration);
   updateControls();
   statusLine.textContent = "Dart directions cleared.";
+}
+
+/** Moves the dragged calibration point to follow the pointer. */
+function adjust(event: PointerEvent): void {
+  const { x, y } = canvasPoint(previewCanvas, event);
+  const { index, offset } = adjusting!;
+  const target = { x: x + offset.x, y: y + offset.y };
+  try {
+    adjusting!.clicks = moveLandmark(calibration!.clicks, index, target);
+  } catch {
+    // Not a possible view of the board: the point stays where it last was.
+  }
+  drawPreview();
+  showLoupe(loupeCanvas, previewCanvas, event, target);
+}
+
+function finishAdjusting(): void {
+  const { clicks: moved } = adjusting!;
+  cancelAdjusting();
+  map = samplingMap(calibrate(moved));
+  calibration = { ...calibration!, clicks: moved };
+  saveCalibration(calibration);
+  game!.restartDetection();
+  statusLine.textContent = "Calibration adjusted. Check that the grid matches the board.";
+}
+
+function cancelAdjusting(): void {
+  adjusting = null;
+  loupeCanvas.hidden = true;
 }
 
 function cancelPicking(): void {
@@ -303,10 +348,25 @@ function capture(): void {
 }
 
 /** Paints the last rectified frame, with the outline of the board over it. */
-function drawRectified(context: CanvasRenderingContext2D): void {
+function drawRectified(
+  context: CanvasRenderingContext2D,
+  project?: (point: Point) => Point,
+): void {
   context.putImageData(viewPixels, 0, 0);
-  drawGrid(context);
-  drawDarts(context, dartsInView(calibration!));
+  drawGrid(context, project);
+}
+
+/**
+ * The calibration check, with the clicked darts and the points that can be
+ * dragged on it.
+ */
+function drawPreview(): void {
+  const project = adjusting
+    ? outlineProjection(calibration!.clicks, adjusting.clicks)
+    : undefined;
+  drawRectified(previewContext, project);
+  drawDarts(previewContext, dartsInView(calibration!));
+  drawHandles(previewContext, project ? HANDLES.map(project) : HANDLES);
 }
 
 /**
@@ -336,7 +396,7 @@ function refresh(): void {
   drawView();
   // The whole width is for the frame while points are picked on it.
   previewCanvas.hidden = !map || clicks !== null;
-  if (!previewCanvas.hidden) drawRectified(previewContext);
+  if (!previewCanvas.hidden) drawPreview();
   cameraCanvas.hidden = !video.srcObject;
   cameraOffNote.hidden = Boolean(video.srcObject);
   cameraTab.dataset.state = !video.srcObject ? "off" : map ? "calibrated" : "uncalibrated";
@@ -376,8 +436,37 @@ undoButton.addEventListener("click", () => {
 });
 cancelButton.addEventListener("click", cancelPicking);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") cancelPicking();
+  if (event.key !== "Escape") return;
+  cancelAdjusting();
+  cancelPicking();
 });
+previewCanvas.addEventListener("pointerdown", (event) => {
+  if (!calibration || adjusting || event.button !== 0) return;
+  const point = canvasPoint(previewCanvas, event);
+  // View pixels per screen pixel: a finger is as wide on a small screen.
+  const scale = previewCanvas.width / previewCanvas.getBoundingClientRect().width;
+  const distances = HANDLES.map((h) => Math.hypot(h.x - point.x, h.y - point.y));
+  const index = distances.indexOf(Math.min(...distances));
+  if (distances[index] > GRAB_PX * scale) return;
+  const offset = { x: HANDLES[index].x - point.x, y: HANDLES[index].y - point.y };
+  previewCanvas.setPointerCapture(event.pointerId);
+  adjusting = { index, offset, pointer: event.pointerId, clicks: calibration.clicks };
+  adjust(event);
+});
+previewCanvas.addEventListener("pointermove", (event) => {
+  if (adjusting?.pointer === event.pointerId) adjust(event);
+});
+previewCanvas.addEventListener("pointerup", (event) => {
+  if (adjusting?.pointer !== event.pointerId) return;
+  adjust(event);
+  finishAdjusting();
+});
+// The gesture was interrupted: pointer cancelled, or the preview hidden.
+for (const type of ["pointercancel", "lostpointercapture"] as const) {
+  previewCanvas.addEventListener(type, (event) => {
+    if (adjusting?.pointer === event.pointerId) cancelAdjusting();
+  });
+}
 function aimAtFrame(event: PointerEvent): void {
   if (clicks) showLoupe(loupeCanvas, cameraCanvas, event);
 }
@@ -398,7 +487,10 @@ video.addEventListener("resize", () => {
 
 /** Points can only be picked while their frame is on screen. */
 function leaveTab(tab: Tab): void {
-  if (tab !== "camera") cancelPicking();
+  if (tab !== "camera") {
+    cancelAdjusting();
+    cancelPicking();
+  }
   loupeCanvas.hidden = true;
 }
 
