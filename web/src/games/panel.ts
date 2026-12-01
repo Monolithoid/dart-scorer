@@ -1,6 +1,10 @@
 /** The game on screen: setup, scores, and darts placed on the board view. */
 
 import { canvasPoint, showLoupe } from "../loupe";
+import type { Pixels } from "../rectify";
+import { Detector, type DetectorState } from "../detection/detector";
+import { toGrey } from "../detection/image";
+import type { Lean } from "../detection/tip";
 import type { Point } from "../homography";
 import { boardToView, viewToBoard } from "../view";
 import {
@@ -34,7 +38,22 @@ export interface GamePanel {
   active(): boolean;
   /** Draws the darts of the current volley over the board view. */
   draw(context: CanvasRenderingContext2D): void;
+  /** Looks for darts in a new rectified image of the camera. */
+  watch(view: Pixels, leans: readonly Lean[]): void;
+  /** To call when the camera or its calibration changes. */
+  restartDetection(): void;
 }
+
+const DETECTION_MESSAGES: Record<DetectorState, string> = {
+  unset: "Take the darts out, then press “Board is empty”.",
+  starting: "Keep the board empty and still…",
+  moving: "Waiting for a still image…",
+  watching: "Watching for darts.",
+  clearing: "Remove the darts.",
+  blocked:
+    "The image changed too much. Clear the view, or take the darts out and press " +
+    "“Board is empty”.",
+};
 
 function element<T extends HTMLElement>(selector: string): T {
   return document.querySelector<T>(selector)!;
@@ -58,6 +77,9 @@ export function gamePanel(
   const teamsBox = element<HTMLDivElement>("#teams");
   const teamFields = [...teamsBox.querySelectorAll("textarea")];
   const rope = element<HTMLOListElement>("#rope");
+  const autoDetect = element<HTMLInputElement>("#auto-detect");
+  const emptyButton = element<HTMLButtonElement>("#board-empty");
+  const detectionLine = element<HTMLSpanElement>("#detection");
   const randomButton = element<HTMLButtonElement>("#random-sector");
   const doubleOut = element<HTMLInputElement>("#double-out");
   const scores = element<HTMLOListElement>("#scores");
@@ -77,6 +99,14 @@ export function gamePanel(
    * from the pointer to the dart is kept when an existing dart is grabbed.
    */
   let aiming: { index: number | null; dart: Dart; offset: Point; pointer: number } | null = null;
+
+  const detector = new Detector();
+
+  function restartDetection(): void {
+    detector.reset();
+    emptyButton.disabled = !autoDetect.checked;
+    detectionLine.textContent = autoDetect.checked ? DETECTION_MESSAGES.unset : "";
+  }
 
   /** What went wrong with the last drafting dart. */
   let draftError = "";
@@ -335,6 +365,13 @@ export function gamePanel(
     draftError = "";
     saved = chosenSetup();
     update(saved.match);
+    // Darts of the last game may still be on the board.
+    detector.endVolley();
+  });
+  autoDetect.addEventListener("change", restartDetection);
+  emptyButton.addEventListener("click", () => {
+    detector.start();
+    detectionLine.textContent = "Waiting for the calibrated camera…";
   });
   randomButton.addEventListener("click", () => {
     if (saved && isDrafting(saved)) draft(randomSector(saved.sectors, Math.random()));
@@ -347,6 +384,7 @@ export function gamePanel(
   });
   nextButton.addEventListener("click", () => {
     selected = null;
+    detector.endVolley();
     update(nextVolley(saved!.match, rules()));
   });
   reopenButton.addEventListener("click", () => {
@@ -357,6 +395,7 @@ export function gamePanel(
       update(saved.match);
       return;
     }
+    detector.resumeVolley();
     update(reopenVolley(saved!.match));
   });
   endButton.addEventListener("click", () => {
@@ -370,10 +409,22 @@ export function gamePanel(
   });
 
   showSetup();
+  restartDetection();
   render();
 
   return {
     active: () => saved !== null,
+    restartDetection,
+    watch(image, leans) {
+      // While a dart is placed by hand, detection waits: nothing gets lost.
+      if (!saved || !autoDetect.checked || aiming) return;
+      const found = detector.see(toGrey(image), leans);
+      detectionLine.textContent = DETECTION_MESSAGES[detector.state];
+      if (found?.type !== "dart") return;
+      const dart = { tip: viewToBoard(found.tip) };
+      if (isDrafting(saved)) draft(draftSector(saved.sectors, dart));
+      else if (canAddDart(saved.match, rules())) update(addDart(saved.match, dart, rules()));
+    },
     draw(context) {
       if (!saved) return;
       const shown: (Dart | undefined)[] = [...saved.match.current];

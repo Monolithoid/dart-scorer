@@ -124,6 +124,11 @@ body {
   font-size: 2rem;
 }
 
+#detection {
+  display: flex;
+  align-items: center;
+}
+
 #volley {
   font-size: 1.25rem;
 }

@@ -116,6 +116,7 @@ function setUpFrame(): void {
     }
   }
   frameReady = true;
+  game!.restartDetection();
   updateControls();
   statusLine.textContent = map
     ? "Calibration restored. Check that the grid matches the board."
@@ -143,6 +144,7 @@ function stopCamera(): void {
   video.srcObject = null;
   frameReady = false;
   calibration = map = null;
+  game?.restartDetection();
   endPicking();
 }
 
@@ -238,6 +240,7 @@ function finishCalibration(): void {
     darts: [],
   };
   saveCalibration(calibration);
+  game!.restartDetection();
   endPicking();
   statusLine.textContent = "Calibrated. Check that the grid matches the board.";
 }
@@ -315,6 +318,7 @@ function refresh(): void {
     if (map) {
       const frame = cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
       rectify(frame, map, viewPixels);
+      game!.watch(viewPixels, dartsInView(calibration!));
     }
   }
   // The whole screen is for the frame while points are picked on it.
