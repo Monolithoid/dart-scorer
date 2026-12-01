@@ -1,5 +1,6 @@
 import { calibrate, LANDMARKS } from "./calibration";
 import { captureFileName, captureRecord, dartsInView } from "./capture";
+import { drawBoard } from "./drawn-board";
 import { gamePanel, type GamePanel } from "./games/panel";
 import { drawDarts, drawGrid } from "./grid";
 import type { Point } from "./homography";
@@ -291,12 +292,18 @@ function capture(): void {
   statusLine.textContent = `Saved ${link.download}.`;
 }
 
-/** Paints the last rectified frame and what is drawn over it. */
+/**
+ * Paints the board and what is drawn over it: the last rectified frame of a
+ * calibrated camera, otherwise a drawing of a board.
+ */
 function drawView(): void {
-  if (!map) return;
-  viewContext.putImageData(viewPixels, 0, 0);
-  drawGrid(viewContext);
-  drawDarts(viewContext, dartsInView(calibration!));
+  if (map) {
+    viewContext.putImageData(viewPixels, 0, 0);
+    drawGrid(viewContext);
+    drawDarts(viewContext, dartsInView(calibration!));
+  } else {
+    drawBoard(viewContext);
+  }
   // Absent while the panel, which asks for a first drawing, is being created.
   game?.draw(viewContext);
 }
@@ -308,13 +315,13 @@ function refresh(): void {
     if (map) {
       const frame = cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
       rectify(frame, map, viewPixels);
-      drawView();
     }
   }
-  viewCanvas.hidden = !map || clicks !== null;
-  element("#view-hint").hidden = !viewCanvas.hidden;
-  // During a game the board view takes the place of the camera image.
-  cameraCanvas.hidden = game!.active() && !viewCanvas.hidden;
+  // The whole screen is for the frame while points are picked on it.
+  viewCanvas.hidden = clicks !== null;
+  if (!viewCanvas.hidden) drawView();
+  // During a game the camera image gives way to its rectified view.
+  cameraCanvas.hidden = !video.srcObject || (game!.active() && clicks === null && map !== null);
   setTimeout(refresh, REFRESH_MS);
 }
 
