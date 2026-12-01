@@ -22,6 +22,7 @@ import {
 import { draftSector, MIN_PLAYERS, randomSector } from "./killer";
 import { isDrafting, rulesOf, type SavedMatch } from "./setup";
 import { loadMatch, saveMatch } from "./storage";
+import { TEAM_NAMES } from "./tug";
 
 /** How close to a marker, in screen pixels, a press grabs it instead of adding a dart. */
 const GRAB_WHILE_ADDING = 6;
@@ -54,6 +55,9 @@ export function gamePanel(
   const countSelect = element<HTMLSelectElement>("#player-count");
   const nameList = element<HTMLDivElement>("#names");
   const doubleOutLabel = element<HTMLLabelElement>("#double-out-label");
+  const teamsBox = element<HTMLDivElement>("#teams");
+  const teamFields = [...teamsBox.querySelectorAll("textarea")];
+  const rope = element<HTMLOListElement>("#rope");
   const randomButton = element<HTMLButtonElement>("#random-sector");
   const doubleOut = element<HTMLInputElement>("#double-out");
   const scores = element<HTMLOListElement>("#scores");
@@ -106,8 +110,37 @@ export function gamePanel(
       }),
     );
     countSelect.value = String(count);
-    doubleOutLabel.hidden = killer;
+    doubleOutLabel.hidden = gameSelect.value !== "501";
+    // Tug of war is played by two teams of any size.
+    const tug = gameSelect.value === "tug";
+    countSelect.hidden = nameList.hidden = tug;
+    teamsBox.hidden = !tug;
     showNameFields();
+  }
+
+  /** The match described by the setup form. */
+  function chosenSetup(): SavedMatch {
+    if (gameSelect.value === "tug") {
+      // One member per line.
+      const members = (field: HTMLTextAreaElement) =>
+        field.value
+          .split("\n")
+          .map((name) => name.trim())
+          .filter(Boolean);
+      return {
+        game: "tug",
+        teams: [members(teamFields[0]), members(teamFields[1])],
+        first: Math.random() < 0.5 ? 0 : 1,
+        match: newMatch([...TEAM_NAMES]),
+      };
+    }
+    const players = [...nameList.querySelectorAll("input")].map(
+      (input, i) => input.value.trim() || `Player ${i + 1}`,
+    );
+    const match = newMatch(players);
+    return gameSelect.value === "killer"
+      ? { game: "killer", sectors: [], match }
+      : { game: "501", doubleOut: doubleOut.checked, match };
   }
 
   /** Gives the next player of a killer game the sector of a dart. */
@@ -145,6 +178,20 @@ export function gamePanel(
     );
   }
 
+  /** The numbers from 1 to 20, coloured by the team holding them. */
+  function showRope(position: number | undefined): void {
+    rope.hidden = position === undefined;
+    if (position === undefined) return;
+    rope.replaceChildren(
+      ...Array.from({ length: 20 }, (_, i) => {
+        const item = document.createElement("li");
+        item.textContent = String(i + 1);
+        item.className = i < position ? "team-a" : "team-b";
+        return item;
+      }),
+    );
+  }
+
   function render(): void {
     setup.hidden = saved !== null;
     play.hidden = saved === null;
@@ -157,6 +204,7 @@ export function gamePanel(
     randomButton.hidden = !drafting;
     reopenButton.textContent = drafting ? "Undo sector" : "Previous volley";
     if (isDrafting(saved)) {
+      showRope(undefined);
       const next = saved.sectors.length;
       showScores(
         saved.sectors.map((sector) => String(sector)),
@@ -172,6 +220,7 @@ export function gamePanel(
     const situation = rules()(match);
 
     showScores(situation.scores, situation.player, situation.details);
+    showRope(situation.rope);
     darts.replaceChildren(
       ...Array.from({ length: DARTS_PER_VOLLEY }, (_, i) => {
         const button = document.createElement("button");
@@ -281,17 +330,10 @@ export function gamePanel(
   countSelect.addEventListener("change", showNameFields);
   setup.addEventListener("submit", (event) => {
     event.preventDefault();
-    const players = [...nameList.querySelectorAll("input")].map(
-      (input, i) => input.value.trim() || `Player ${i + 1}`,
-    );
-    const match = newMatch(players);
     selected = null;
     draftError = "";
-    saved =
-      gameSelect.value === "killer"
-        ? { game: "killer", sectors: [], match }
-        : { game: "501", doubleOut: doubleOut.checked, match };
-    update(match);
+    saved = chosenSetup();
+    update(saved.match);
   });
   randomButton.addEventListener("click", () => {
     if (saved && isDrafting(saved)) draft(randomSector(saved.sectors, Math.random()));
