@@ -86,7 +86,7 @@ class Shots(BaseModel):
 
 
 class Throw(BaseModel):
-    """A dart of a volley guided by learning mode, when it was entered."""
+    """A dart of a volley guided by the auto detection, when it was entered."""
 
     # By the auto detection, or by hand: on the board, or as a miss.
     signal: Literal["detected", "hand", "miss"]
@@ -103,7 +103,7 @@ class Volley(Revision):
     # The last answer of the vision model about this volley, as received.
     reading: dict[str, Any] | None = None
     shots: Shots
-    # One per dart, in the order of `darts`; absent outside learning mode.
+    # One per dart, in the order of `darts`; absent without auto detection.
     throws: list[Throw] | None = Field(default=None, max_length=3)
 
     @model_validator(mode="after")

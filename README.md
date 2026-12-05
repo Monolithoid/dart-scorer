@@ -53,22 +53,28 @@ it. A volley is not recorded without camera, if a dart was entered while the cam
 or the recording was off, or if the page was reloaded while its darts were being
 entered; and a record that fails to send is lost.
 
-## Learning mode (experimental)
+## Guided throws with auto detection (experimental)
 
-**Learning mode** in the **Game** tab, for administrators, turns auto detection
-and recording on and guides the thrower: a green frame and a beep when a dart may
-be thrown, orange otherwise. Press **Board is empty** first, then wait for the
-green before each dart; darts stay in the board until the volley is validated. If
-the number does not move on, press **Miss** (`M`) or touch the board where the
-dart is. The record then keeps, for each dart, how it was signalled and what the
-camera showed, and whether the list is thought to be in the order of the throws.
-That is a guess: two darts thrown without waiting are reported as one, and a miss
-entered after a later dart goes unnoticed. Not tried with a real camera yet.
+While **Auto detection** is checked, the thrower is guided: a green frame and a
+beep when a dart may be thrown, orange otherwise. Press **Board is empty** first,
+then wait for the green before each dart; darts stay in the board until the volley
+is validated. If the number does not move on, press **Miss** (`M`) or touch the
+board where the dart is. A recorded volley then keeps, for each dart, how it was
+signalled and what the camera showed, and whether the list is thought to be in the
+order of the throws. That is a guess: two darts thrown without waiting are
+reported as one, and a miss entered after a later dart goes unnoticed.
+
+With **LLM reading** also checked, a volley whose three darts were all detected,
+none entered or changed by hand, is sent to the model by itself, as the three
+successive rectified views. If it reads three darts, they replace the detected
+ones, in order (a detected tip already in the zone read is kept); a volley
+changed or validated before the answer is left alone.
+Not tried with a real camera or model yet.
 
 ## Vision model (experimental)
 
 With an OpenAI API key in `VISION_API_KEY`, the **Game** tab offers an **LLM
-reading**, off until checked: **Ask the LLM** sends the rectified view of the
+reading**, off until checked (see above for auto detection): **Ask the LLM** sends the rectified view of the
 board to an OpenAI model and shows what it reads. If the volley is still empty,
 the darts read are entered in it, to be checked and corrected on the board; darts
 already entered are never replaced, and nothing is entered while auto detection

@@ -1,4 +1,4 @@
-/** What learning mode tells the thrower, from the state of the game and of the detection. */
+/** What the thrower is told, from the state of the game and of the detection. */
 
 import type { DetectorState } from "./detection/detector";
 import { DARTS_PER_VOLLEY } from "./games/match";
@@ -16,6 +16,8 @@ export interface Situation {
   detector: DetectorState;
   /** A dart was entered a moment ago. */
   justTaken: boolean;
+  /** The vision model is reading the volley. */
+  reading: boolean;
   /** Something moved since the last dart was entered, and nothing came of it. */
   unseen: boolean;
 }
@@ -38,6 +40,7 @@ export function cue(situation: Situation): Cue {
   if (detector === "blocked") return wait("Detection blocked: clear the view");
   if (detector === "starting") return wait("Wait");
   if (situation.justTaken) return wait("Wait");
+  if (situation.reading) return wait("The LLM is reading the volley…");
   if (!situation.canAdd || darts >= DARTS_PER_VOLLEY) return wait("Check the volley");
   if (detector === "moving") return wait("Wait");
   const next = darts + 1;

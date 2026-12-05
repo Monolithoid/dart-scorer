@@ -79,6 +79,8 @@ export class Recorder {
   /** One entry per validated volley of the match, in order. */
   private past: Past[];
   private proposed: RecordedDart[] = [];
+  /** How many of the first proposals were replaced by later ones. */
+  private superseded = 0;
   private reading: unknown = null;
   private readingShot: Shot | null = null;
   private entry: Shot | null = null;
@@ -115,7 +117,7 @@ export class Recorder {
 
   /**
    * Darts were just added to the current volley, by hand or as proposals.
-   * @param guided in learning mode, how the dart added was signalled, and
+   * @param guided with auto detection on, how the dart added was signalled, and
    *   whether it may have been thrown before the one listed ahead of it.
    */
   added(darts: readonly RecordedDart[], guided?: { signal: Signal; late: boolean }): void {
@@ -127,6 +129,16 @@ export class Recorder {
     );
     // An earlier image would not show these darts.
     if (!this.entry) this.unseen = true;
+  }
+
+  /**
+   * Every dart of the volley was just replaced by a new proposal.
+   * @param doubtful whether it may not list the darts in the same order.
+   */
+  replaced(darts: readonly RecordedDart[], doubtful = false): void {
+    this.unordered ||= doubtful;
+    this.superseded = this.proposed.length;
+    this.proposed.push(...darts);
   }
 
   /** The dart `index` of the `count` of the current volley was removed. */
@@ -182,7 +194,8 @@ export class Recorder {
     const id = this.options.newId();
     const final = withOrigins(darts, this.proposed);
     const proposed = this.proposed.slice(-12);
-    const accepted = !this.proposed.length || sameDarts(darts, this.proposed);
+    const standing = this.proposed.slice(this.superseded);
+    const accepted = !standing.length || sameDarts(darts, standing);
     this.keep([...past, { id, darts: final }]);
     this.post("/volleys", {
       id,
@@ -199,7 +212,7 @@ export class Recorder {
     });
   }
 
-  /** What a volley entirely entered in learning mode adds to its record. */
+  /** What a volley entirely entered with auto detection adds to its record. */
   private guided(count: number): { throws?: Throw[]; orderCertain?: boolean } {
     const { throws } = this;
     if (!count || throws.length !== count || throws.includes(null)) return {};
@@ -240,6 +253,7 @@ export class Recorder {
 
   private clearVolley(): void {
     this.proposed = [];
+    this.superseded = 0;
     this.reading = this.readingShot = this.entry = null;
     this.unseen = false;
     this.throws = [];

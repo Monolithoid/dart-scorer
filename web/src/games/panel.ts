@@ -7,7 +7,8 @@ import { toGrey } from "../detection/image";
 import type { Lean } from "../detection/tip";
 import type { Point } from "../homography";
 import { cue } from "../guide";
-import { learning } from "../learning";
+import { guideScreen } from "../guide-screen";
+import { replacing } from "../llm-darts";
 import { Recorder, type Origin, type Shot, type Signal } from "../recorder";
 import { recorderOptions } from "../record-options";
 import { showTab } from "../tabs";
@@ -61,7 +62,19 @@ export interface GamePanel {
   noteReading(reading: unknown, shot: Shot | null): void;
   /** What the camera shows now, if volleys are to be recorded. */
   shoot(): Shot | null;
+  /** Who reads a volley entirely detected, with no dart touched by hand. */
+  onDetected(read: VolleyReader): void;
 }
+
+/**
+ * @param images the rectified view as each dart was detected, as base64 JPEG.
+ * @param replace puts the darts read, in the same order, in place of the detected
+ *   ones, if the volley was left alone meanwhile; false otherwise.
+ */
+export type VolleyReader = (
+  images: string[],
+  replace: (darts: readonly (Dart & { origin: Origin })[]) => boolean,
+) => Promise<void> | null;
 
 const DETECTION_MESSAGES: Record<DetectorState, string> = {
   unset: "Take the darts out, then press “Board is empty”.",
@@ -83,6 +96,7 @@ function element<T extends HTMLElement>(selector: string): T {
  * @param redraw repaints that canvas at once.
  * @param shoot what the camera shows now; null without a calibrated camera.
  * @param calibrated whether the camera is running and calibrated.
+ * @param viewJpeg the rectified view now on screen, as a base64 JPEG.
  */
 export function gamePanel(
   view: HTMLCanvasElement,
@@ -90,6 +104,7 @@ export function gamePanel(
   redraw: () => void,
   shoot: () => Shot | null,
   calibrated: () => boolean,
+  viewJpeg: () => string,
 ): GamePanel {
   const setup = element<HTMLFormElement>("#setup");
   const play = element<HTMLDivElement>("#play");
@@ -134,9 +149,48 @@ export function gamePanel(
   let moved = false;
   let takenUntil = 0;
   // Made below, once the detection can be restarted.
-  let guide: ReturnType<typeof learning> | null = null;
+  let guide: ReturnType<typeof guideScreen> | null = null;
+  /** The view as each dart of the volley was detected. */
+  let views: string[] = [];
+  /** Whether a dart of the volley was entered or changed by hand. */
+  let handled = false;
+  let reader: VolleyReader | null = null;
+  /** The volley being read; null when none is. */
+  let beingRead: object | null = null;
 
-  /** Tells the thrower of learning mode what to do now. */
+  function newVolley(touched = false): void {
+    views = [];
+    handled = touched;
+    beingRead = null;
+  }
+
+  /** Has the volley read once its third dart is detected, if no hand was needed. */
+  function readVolley(): void {
+    if (handled || views.length !== DARTS_PER_VOLLEY || !reader) return;
+    if (saved!.match.current.length !== DARTS_PER_VOLLEY || isOver()) return;
+    const volley = {};
+    const done = reader([...views], (read) => {
+      // Changed or gone since: what the player did is never replaced.
+      if (beingRead !== volley || handled || aiming || isOver() || read.length !== DARTS_PER_VOLLEY) {
+        return false;
+      }
+      selected = null;
+      const { darts, doubtful } = replacing(saved!.match.current, read);
+      recorder.replaced(darts, doubtful);
+      update(darts.reduce((match, { tip }, i) => moveDart(match, i, { tip }), saved!.match));
+      return true;
+    });
+    if (!done) return;
+    beingRead = volley;
+    showCue();
+    void done.finally(() => {
+      if (beingRead !== volley) return;
+      beingRead = null;
+      showCue();
+    });
+  }
+
+  /** Tells the thrower what to do now. */
   function showCue(): void {
     if (!guide?.on() || !saved) return;
     const drafting = isDrafting(saved);
@@ -151,6 +205,7 @@ export function gamePanel(
         detector: detector.state,
         justTaken: performance.now() < takenUntil,
         unseen: moved && detector.state === "watching",
+        reading: beingRead !== null,
       }),
     );
   }
@@ -169,6 +224,9 @@ export function gamePanel(
     moved = false;
     emptyButton.disabled = !autoDetect.checked;
     detectionLine.textContent = autoDetect.checked ? DETECTION_MESSAGES.unset : "";
+    // The images of the volley no longer belong together.
+    newVolley(Boolean(saved?.match.current.length));
+    guide?.sync();
     showCue();
   }
 
@@ -352,6 +410,7 @@ export function gamePanel(
   function place(index: number | null, dart: Dart): void {
     selected = null;
     if (index !== null) {
+      handled = true;
       update(moveDart(saved!.match, index, dart));
       return;
     }
@@ -362,6 +421,7 @@ export function gamePanel(
       guided = { signal: dart.tip ? "hand" : "miss", late };
     }
     recorder.added([{ ...dart, origin: "hand" }], guided);
+    handled = true;
     detector.accept();
     taken();
     update(addDart(saved!.match, dart, rules()));
@@ -450,12 +510,16 @@ export function gamePanel(
     draftError = "";
     saved = chosenSetup();
     recorder.reset();
+    newVolley();
     update(saved.match);
     // Darts of the last game may still be on the board.
     detector.endVolley();
     showTab("game");
   });
-  autoDetect.addEventListener("change", restartDetection);
+  autoDetect.addEventListener("change", () => {
+    restartDetection();
+    redraw();
+  });
   emptyButton.addEventListener("click", () => {
     detector.start();
     detectionLine.textContent = "Waiting for the calibrated camera…";
@@ -467,6 +531,7 @@ export function gamePanel(
   removeButton.addEventListener("click", () => {
     const index = selected!;
     selected = null;
+    handled = true;
     recorder.removed(index, saved!.match.current.length);
     update(removeDart(saved!.match, index));
   });
@@ -481,6 +546,7 @@ export function gamePanel(
     // After the record, which tells the state the volley was played in.
     detector.endVolley();
     moved = false;
+    if (next !== match) newVolley();
     update(next);
   });
   reopenButton.addEventListener("click", () => {
@@ -492,6 +558,7 @@ export function gamePanel(
       return;
     }
     detector.resumeVolley();
+    newVolley(true);
     const match = reopenVolley(saved!.match);
     // The reopened volley is played again, under the current setting.
     if (saved!.game === "501") {
@@ -535,16 +602,13 @@ export function gamePanel(
     stopAiming();
     saveMatch(null);
     recorder.reset();
+    newVolley();
     render();
     redraw();
     showTab("players");
   });
 
-  guide = learning((detectionSwitched) => {
-    // A detection already running goes on, mid-volley included.
-    if (detectionSwitched) restartDetection();
-    render();
-  }, redraw);
+  guide = guideScreen(redraw);
   showSetup();
   restartDetection();
   render();
@@ -568,6 +632,9 @@ export function gamePanel(
       if (saved && !isDrafting(saved)) recorder.read(reading, shot);
     },
     shoot: () => recorder.shoot(),
+    onDetected(read) {
+      reader = read;
+    },
     watch(image, leans) {
       // While a dart is placed by hand, detection waits: nothing gets lost.
       if (!saved || !autoDetect.checked || aiming) return;
@@ -584,10 +651,12 @@ export function gamePanel(
       else if (canAddDart(saved.match, rules())) {
         recorder.added(
           [{ ...dart, origin: "detected" }],
-          guide?.on() ? { signal: "detected", late: false } : undefined,
+          { signal: "detected", late: false },
         );
+        views.push(viewJpeg());
         taken();
         update(addDart(saved.match, dart, rules()));
+        readVolley();
       }
     },
     draw(context) {

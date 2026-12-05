@@ -3,6 +3,7 @@
 import { RADIUS, scoreAt, SECTOR_DEGREES, SECTORS, type Score } from "./board";
 import type { Dart } from "./games/match";
 import type { Point } from "./homography";
+import type { RecordedDart } from "./recorder";
 import { viewToBoard } from "./view";
 
 export interface ReadDart extends Score {
@@ -41,6 +42,36 @@ export function tipAgrees({ tip, ring, sector }: ReadDart): boolean {
 export function enteredDart(read: ReadDart): Dart {
   if (read.ring === "miss") return { tip: null };
   return { tip: tipAgrees(read) ? viewToBoard(read.tip!) : zoneCentre(read) };
+}
+
+const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+/**
+ * The three darts of a detected volley once read: the n-th read replaces the n-th
+ * detected. A detected tip already in the zone read is kept, being closer to the
+ * dart than the middle of that zone.
+ * @returns the darts, and whether their positions suggest another pairing, which
+ *   puts the order in doubt.
+ */
+export function replacing(
+  detected: readonly Dart[],
+  read: readonly RecordedDart[],
+): { darts: RecordedDart[]; doubtful: boolean } {
+  const darts = read.map((dart, i): RecordedDart => {
+    const { tip } = detected[i];
+    if (dart.origin !== "llm-zone" || !tip || !dart.tip) return dart;
+    const [there, said] = [scoreAt(tip.x, tip.y), scoreAt(dart.tip.x, dart.tip.y)];
+    return there.ring === said.ring && there.sector === said.sector
+      ? { tip, origin: "detected" }
+      : dart;
+  });
+  const apart = (order: number[]) =>
+    order.reduce((sum, from, to) => {
+      const [a, b] = [read[from].tip, detected[to].tip];
+      return sum + (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
+    }, 0);
+  const asListed = apart(ORDERS[0]);
+  return { darts, doubtful: ORDERS.some((order) => apart(order) < asListed - 1e-6) };
 }
 
 /** Draws on the view each dart as the LLM places it: a line from tip to back. */
