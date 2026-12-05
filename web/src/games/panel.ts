@@ -138,6 +138,9 @@ export function gamePanel(
    */
   let aiming: { index: number | null; dart: Dart; offset: Point; pointer: number } | null = null;
 
+  /** Last move of a mouse or a stylus over the board; null when it is elsewhere. */
+  let hover: PointerEvent | null = null;
+
   const detector = new Detector();
   const withDetection = () => {
     const shot = shoot();
@@ -457,6 +460,7 @@ export function gamePanel(
   function stopAiming(): void {
     aiming = null;
     loupe.hidden = true;
+    // A mouse still over the board gets the loupe back at the next drawing.
   }
 
   view.addEventListener("pointerdown", (event) => {
@@ -476,7 +480,18 @@ export function gamePanel(
     aim(event);
   });
   view.addEventListener("pointermove", (event) => {
-    if (aiming?.pointer === event.pointerId) aim(event);
+    if (aiming) {
+      if (aiming.pointer === event.pointerId) aim(event);
+      return;
+    }
+    // A finger does not hover: its move without a press is none.
+    if (!saved || event.pointerType === "touch") return;
+    hover = event;
+    redraw();
+  });
+  view.addEventListener("pointerleave", () => {
+    hover = null;
+    if (!aiming) loupe.hidden = true;
   });
   // On release, so that the dart can be slid into place using the loupe.
   view.addEventListener("pointerup", (event) => {
@@ -664,7 +679,7 @@ export function gamePanel(
       const shown: (Dart | undefined)[] = [...saved.match.current];
       if (aiming) shown[aiming.index ?? shown.length] = aiming.dart;
       // Under the darts, and gone while one is being aimed, loupe included.
-      if (!aiming) guide?.draw(context);
+      if (!aiming && !hover) guide?.draw(context);
       context.save();
       context.lineWidth = 2;
       context.font = "bold 20px sans-serif";
@@ -682,6 +697,9 @@ export function gamePanel(
         context.fillText(String(i + 1), x + 8, y - 8);
       });
       context.restore();
+      // Last, to magnify the board as just drawn. Gone with the view off screen.
+      if (view.offsetParent === null) hover = null;
+      else if (hover && !aiming) showLoupe(loupe, view, hover);
     },
   };
 }
