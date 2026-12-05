@@ -33,6 +33,15 @@ export interface Shot {
   detection?: string;
 }
 
+/** How a dart of a guided volley was signalled. */
+export type Signal = "detected" | "hand" | "miss";
+
+/** A dart of a guided volley, with what the camera showed when it was entered. */
+export interface Throw {
+  signal: Signal;
+  shot: Shot | null;
+}
+
 export type Send = (path: string, body: unknown) => Promise<unknown>;
 
 /** The record of a validated volley, if it has one. */
@@ -73,6 +82,12 @@ export class Recorder {
   private reading: unknown = null;
   private readingShot: Shot | null = null;
   private entry: Shot | null = null;
+  /** The darts of the volley in the order of the list; null if not guided. */
+  private throws: (Throw | null)[] = [];
+  /** Whether the list may no longer be in the order of the throws. */
+  private unordered = false;
+  /** Whether a dart was removed from before another one. */
+  private gap = false;
   /** Whether darts were entered without their origin or an image of them. */
   private unseen: boolean;
   /** Sends one at a time: a revision needs its volley to be there. */
@@ -98,12 +113,27 @@ export class Recorder {
     this.clearVolley();
   }
 
-  /** Darts were just added to the current volley, by hand or as proposals. */
-  added(darts: readonly RecordedDart[]): void {
+  /**
+   * Darts were just added to the current volley, by hand or as proposals.
+   * @param guided in learning mode, how the dart added was signalled, and
+   *   whether it may have been thrown before the one listed ahead of it.
+   */
+  added(darts: readonly RecordedDart[], guided?: { signal: Signal; late: boolean }): void {
     this.proposed.push(...darts.filter(({ origin }) => origin !== "hand"));
     this.entry = this.shoot();
+    this.unordered ||= this.gap || Boolean(guided?.late);
+    this.throws.push(
+      ...darts.map(() => (guided ? { signal: guided.signal, shot: this.entry } : null)),
+    );
     // An earlier image would not show these darts.
     if (!this.entry) this.unseen = true;
+  }
+
+  /** The dart `index` of the `count` of the current volley was removed. */
+  removed(index: number, count: number): void {
+    this.throws.splice(index, 1);
+    // A dart added from now on goes after darts thrown later than the removed one.
+    this.gap ||= index < count - 1;
   }
 
   /** What the camera shows now, if volleys are to be recorded. */
@@ -164,8 +194,16 @@ export class Recorder {
       view: { size: VIEW_SIZE, spanMm: VIEW_SPAN_MM },
       proposed,
       reading: this.reading,
+      ...this.guided(darts.length),
       shots: { entry, validation, reading: this.readingShot },
     });
+  }
+
+  /** What a volley entirely entered in learning mode adds to its record. */
+  private guided(count: number): { throws?: Throw[]; orderCertain?: boolean } {
+    const { throws } = this;
+    if (!count || throws.length !== count || throws.includes(null)) return {};
+    return { throws: throws as Throw[], orderCertain: !this.unordered };
   }
 
   /** A volley validated again, after being reopened. */
@@ -181,6 +219,8 @@ export class Recorder {
       mark: "corrected",
       darts: final,
       closed,
+      // Darts changed afterwards may no longer be listed as they were thrown.
+      orderCertain: false,
     });
   }
 
@@ -202,5 +242,7 @@ export class Recorder {
     this.proposed = [];
     this.reading = this.readingShot = this.entry = null;
     this.unseen = false;
+    this.throws = [];
+    this.unordered = this.gap = false;
   }
 }

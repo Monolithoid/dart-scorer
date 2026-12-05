@@ -177,3 +177,55 @@ describe("findTip", () => {
     return { x: x / 2, y: y / 2 };
   }
 });
+
+describe("Detector.accept", () => {
+  function started(): Detector {
+    const detector = new Detector();
+    detector.start();
+    show(detector, board());
+    return detector;
+  }
+
+  it("does not report a dart entered by hand, and still finds the next one", () => {
+    const detector = started();
+    const one = withDart(board(), first.tip, first.tail);
+    detector.accept();
+    expect(show(detector, one)).toBeNull();
+    expect(detector.state).toBe("watching");
+
+    expectNear(tipOf(show(detector, withDart(one, second.tip, second.tail))), second.tip);
+  });
+
+  it("does not take a view still hidden as the reference", () => {
+    const detector = started();
+    const one = withDart(board(), first.tip, first.tail);
+    detector.accept();
+    const hidden = one.map((grey, i) => (i < one.length / 2 ? 0 : grey));
+    expect(show(detector, hidden)).toBeNull();
+    expect(detector.state).toBe("blocked");
+    detector.accept();
+
+    expect(show(detector, one)).toBeNull();
+    expect(detector.state).toBe("watching");
+  });
+
+  it("asks for the darts to be removed after a volley validated at once", () => {
+    const detector = started();
+    const one = withDart(board(), first.tip, first.tail);
+    show(detector, one);
+    detector.accept();
+    detector.endVolley();
+    expect(detector.state).toBe("clearing");
+
+    expect(show(detector, board())).toEqual({ type: "cleared" });
+  });
+
+  it("does not stay clearing if the board is empty and still", () => {
+    const detector = started();
+    detector.accept();
+    detector.endVolley();
+    show(detector, board());
+
+    expect(detector.state).toBe("watching");
+  });
+});

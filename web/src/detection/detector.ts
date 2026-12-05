@@ -43,6 +43,13 @@ export class Detector {
   private still = 0;
   /** Whether the board differs from the empty one. */
   private occupied = false;
+  /** Whether the next still image is to be taken as it is. */
+  private adopting = false;
+
+  /** Whether it waits for a still image because a dart was entered by hand. */
+  get accepting(): boolean {
+    return this.adopting;
+  }
 
   /** The board has no darts now: the next still image shows it empty. */
   start(): void {
@@ -59,10 +66,28 @@ export class Detector {
     this.empty = this.reference = this.previous = null;
     this.still = 0;
     this.occupied = false;
+    this.adopting = false;
+  }
+
+  /**
+   * A dart was entered by hand: whatever the next still image shows is known,
+   * and not to be reported, nor confused with the next dart.
+   */
+  accept(): void {
+    if (this.state !== "watching" && this.state !== "moving" && this.state !== "blocked") return;
+    this.adopting = true;
+    this.still = 0;
+    this.state = "moving";
   }
 
   /** The volley is validated: nothing more to detect until the board is empty. */
   endVolley(): void {
+    if (this.adopting) {
+      // The dart entered last may be on the board: it has to be seen empty.
+      this.adopting = false;
+      this.occupied = true;
+      this.still = 0;
+    }
     if (this.occupied) this.state = "clearing";
   }
 
@@ -94,9 +119,23 @@ export class Detector {
       this.empty = this.reference = image;
       this.occupied = false;
       this.state = "watching";
+      this.adopting = false;
       return wasOccupied ? { type: "cleared" } : null;
     }
     if (this.state === "clearing") return null;
+    if (this.adopting) {
+      // A hand or a person still in view is not to become the reference.
+      const { mask, area } = change(this.reference!, image);
+      if (area > MAX_CHANGE_SHARE * WATCHED_AREA || largestShape(mask).length > MAX_DART) {
+        this.state = "blocked";
+        return null;
+      }
+      this.adopting = false;
+      this.reference = image;
+      this.occupied = true;
+      this.state = "watching";
+      return null;
+    }
 
     const before = this.reference!;
     const { mask, area } = change(before, image);

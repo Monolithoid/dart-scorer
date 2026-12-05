@@ -121,6 +121,8 @@
           <a class="button primary" href="#players">Set up a game</a>
         </div>
         <div id="play" hidden>
+          <div id="guide-frame" aria-hidden="true" hidden></div>
+          <p id="guide" role="status" hidden></p>
           <ol id="scores"></ol>
           <ol id="rope" aria-label="Numbers held by each team" hidden></ol>
           <div class="table">
@@ -133,7 +135,9 @@
                 <button id="next-volley" class="go wide" type="button" aria-keyshortcuts="Space">
                   Next volley <kbd aria-hidden="true">Space</kbd>
                 </button>
-                <button id="miss" type="button">Miss</button>
+                <button id="miss" type="button" aria-keyshortcuts="M">
+                  Miss <kbd aria-hidden="true">M</kbd>
+                </button>
                 <button id="remove-dart" type="button">Remove dart</button>
                 <button id="reopen-volley" type="button">Previous volley</button>
                 <button id="end-game" class="danger" type="button">End game</button>
@@ -153,6 +157,11 @@
                   <input id="record-on" type="checkbox" checked /> Record volleys
                 </label>
                 <span id="record-status" aria-live="polite"></span>
+              </div>
+              <div id="learning" class="detection" hidden>
+                <label class="check">
+                  <input id="learning-on" type="checkbox" /> Learning mode
+                </label>
               </div>
               <div id="opinion" class="detection" hidden>
                 <label class="check">

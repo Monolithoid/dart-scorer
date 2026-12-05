@@ -19,13 +19,13 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParameter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app import config
 from app.auth import administrator
 
 # Change it whenever the content of a record changes meaning.
-VERSION = 1
+VERSION = 2
 # Largest accepted image, in base64 characters.
 MAX_IMAGE = 8_000_000
 ID = r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
@@ -55,6 +55,8 @@ class Revision(BaseModel):
     darts: list[Dart] = Field(max_length=3)
     # The rules took no more darts: the board may hold more than are listed.
     closed: bool
+    # Whether the darts are listed as they were thrown; absent if nothing tells.
+    orderCertain: bool | None = None
 
 
 class Shot(BaseModel):
@@ -83,6 +85,14 @@ class Shots(BaseModel):
     reading: Shot | None = None
 
 
+class Throw(BaseModel):
+    """A dart of a volley guided by learning mode, when it was entered."""
+
+    # By the auto detection, or by hand: on the board, or as a miss.
+    signal: Literal["detected", "hand", "miss"]
+    shot: Shot | None = None
+
+
 class Volley(Revision):
     id: str = Field(pattern=ID)
     game: str = Field(max_length=20)
@@ -93,6 +103,14 @@ class Volley(Revision):
     # The last answer of the vision model about this volley, as received.
     reading: dict[str, Any] | None = None
     shots: Shots
+    # One per dart, in the order of `darts`; absent outside learning mode.
+    throws: list[Throw] | None = Field(default=None, max_length=3)
+
+    @model_validator(mode="after")
+    def one_throw_per_dart(self) -> "Volley":
+        if self.throws is not None and len(self.throws) != len(self.darts):
+            raise ValueError("One throw per dart.")
+        return self
 
 
 def _directory() -> Path:
@@ -118,7 +136,8 @@ def _write(path: Path, record: dict[str, Any]) -> None:
 def add_volley(volley: Volley) -> None:
     record = volley.model_dump(mode="json")
     images: dict[str, bytes] = {}
-    for name, shot in record["shots"].items():
+    thrown = {f"dart-{n}": t["shot"] for n, t in enumerate(record["throws"] or [], 1)}
+    for name, shot in (record["shots"] | thrown).items():
         if shot:
             for kind in ("camera", "view"):
                 file = f"{name}-{kind}.jpg"

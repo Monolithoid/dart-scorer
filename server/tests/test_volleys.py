@@ -53,7 +53,7 @@ def test_records_a_volley_and_its_images(tmp_path) -> None:
     ]
     assert (directory / "entry-camera.jpg").read_bytes() == base64.b64decode(JPEG)
     record = json.loads((directory / "revision-001.json").read_text())
-    assert record["version"] == 1
+    assert record["version"] == 2
     assert record["shots"]["entry"]["camera"] == "entry-camera.jpg"
     assert record["darts"] == [DART]
 
@@ -101,4 +101,24 @@ def test_only_administrators_are_recorded(tmp_path) -> None:
     for other, status in ((signed_in(PLAYER), 403), (browser(), 401)):
         assert other.post("/api/volleys", json=volley()).status_code == status
         assert other.post(f"/api/volleys/{ID}/revisions", json=revision()).status_code == status
+    assert not (tmp_path / "volleys").exists()
+
+
+def test_records_an_image_per_throw(tmp_path) -> None:
+    throws = [{"signal": "detected", "shot": shot()}]
+    body = volley(throws=throws, orderCertain=True)
+
+    assert signed_in(ADMIN).post("/api/volleys", json=body).status_code == 204
+
+    directory = tmp_path / "volleys" / ID
+    assert (directory / "dart-1-view.jpg").read_bytes() == base64.b64decode(JPEG)
+    record = json.loads((directory / "revision-001.json").read_text())
+    assert record["throws"][0]["shot"]["camera"] == "dart-1-camera.jpg"
+    assert record["orderCertain"] is True
+
+
+def test_refuses_throws_that_do_not_match_the_darts(tmp_path) -> None:
+    body = volley(throws=[{"signal": "miss"}] * 2)
+
+    assert signed_in(ADMIN).post("/api/volleys", json=body).status_code == 422
     assert not (tmp_path / "volleys").exists()
