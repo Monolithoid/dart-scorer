@@ -3,6 +3,9 @@
 import type { Point } from "./homography";
 
 const ZOOM = 4;
+/** Distance of the loupe from the edges of the window, and its border, in pixels. */
+const MARGIN = 16;
+const BORDER = 3;
 
 /** Position of a pointer event in the pixels of a canvas. */
 export function canvasPoint(canvas: HTMLCanvasElement, event: PointerEvent): Point {
@@ -11,6 +14,34 @@ export function canvasPoint(canvas: HTMLCanvasElement, event: PointerEvent): Poi
     x: ((event.clientX - box.left) * canvas.width) / box.width,
     y: ((event.clientY - box.top) * canvas.height) / box.height,
   };
+}
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Where to put a loupe of side `side` in a window, off the area being aimed at:
+ * beside it, otherwise below or above. A window with no room there gets it in the
+ * bottom corner away from the pointer.
+ */
+export function loupePlace(
+  area: Box,
+  side: number,
+  window: { width: number; height: number },
+  pointerX: number,
+): Point {
+  const right = window.width - MARGIN - side;
+  const bottom = window.height - MARGIN - side;
+  if (area.right <= right) return { x: right, y: bottom };
+  if (area.left >= MARGIN + side) return { x: MARGIN, y: bottom };
+  const x = pointerX > window.width / 2 ? MARGIN : right;
+  if (area.bottom <= bottom) return { x, y: bottom };
+  if (area.top >= MARGIN + side) return { x, y: MARGIN };
+  return { x, y: bottom };
 }
 
 /** @param centre pixel of the source to magnify, by default the one under the pointer. */
@@ -45,7 +76,13 @@ export function showLoupe(
   context.moveTo(0, height / 2);
   context.lineTo(width, height / 2);
   context.stroke();
-  // On the side away from the pointer, so that it never hides the target.
-  loupe.classList.toggle("left", event.clientX > window.innerWidth / 2);
+  const place = loupePlace(
+    source.getBoundingClientRect(),
+    width + 2 * BORDER,
+    { width: document.documentElement.clientWidth, height: window.innerHeight },
+    event.clientX,
+  );
+  loupe.style.left = `${place.x}px`;
+  loupe.style.top = `${place.y}px`;
   loupe.hidden = false;
 }

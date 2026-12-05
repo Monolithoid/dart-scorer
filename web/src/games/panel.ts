@@ -121,6 +121,7 @@ export function gamePanel(
   const startGame = element<HTMLButtonElement>("#start-game");
   const setupHint = element<HTMLParagraphElement>("#setup-hint");
   const scores = element<HTMLOListElement>("#scores");
+  const standings = element<HTMLOListElement>("#standings");
   const darts = element<HTMLDivElement>("#darts");
   const message = element<HTMLParagraphElement>("#volley");
   const missButton = element<HTMLButtonElement>("#miss");
@@ -137,6 +138,9 @@ export function gamePanel(
    * from the pointer to the dart is kept when an existing dart is grabbed.
    */
   let aiming: { index: number | null; dart: Dart; offset: Point; pointer: number } | null = null;
+
+  /** Last move of a mouse or a stylus over the board; null when it is elsewhere. */
+  let hover: PointerEvent | null = null;
 
   const detector = new Detector();
   const withDetection = () => {
@@ -309,8 +313,9 @@ export function gamePanel(
   }
 
   function showScores(values: string[], active: number, details?: string[]): void {
-    scores.replaceChildren(
-      ...saved!.match.players.map((name, i) => {
+    // Above the board, the player at it; beside it, everybody when there are more.
+    const items = () =>
+      saved!.match.players.map((name, i) => {
         const item = document.createElement("li");
         const label = document.createElement("span");
         const score = document.createElement("strong");
@@ -325,8 +330,10 @@ export function gamePanel(
         item.classList.toggle("active", i === active);
         if (i === active) item.setAttribute("aria-current", "true");
         return item;
-      }),
-    );
+      });
+    scores.replaceChildren(...items().filter((_, i) => i === active));
+    standings.replaceChildren(...items());
+    standings.hidden = saved!.match.players.length < 2;
   }
 
   /** The numbers from 1 to 20, coloured by the team holding them. */
@@ -457,6 +464,7 @@ export function gamePanel(
   function stopAiming(): void {
     aiming = null;
     loupe.hidden = true;
+    // A mouse still over the board gets the loupe back at the next drawing.
   }
 
   view.addEventListener("pointerdown", (event) => {
@@ -476,7 +484,18 @@ export function gamePanel(
     aim(event);
   });
   view.addEventListener("pointermove", (event) => {
-    if (aiming?.pointer === event.pointerId) aim(event);
+    if (aiming) {
+      if (aiming.pointer === event.pointerId) aim(event);
+      return;
+    }
+    // A finger does not hover: its move without a press is none.
+    if (!saved || event.pointerType === "touch") return;
+    hover = event;
+    redraw();
+  });
+  view.addEventListener("pointerleave", () => {
+    hover = null;
+    if (!aiming) loupe.hidden = true;
   });
   // On release, so that the dart can be slid into place using the loupe.
   view.addEventListener("pointerup", (event) => {
@@ -664,7 +683,7 @@ export function gamePanel(
       const shown: (Dart | undefined)[] = [...saved.match.current];
       if (aiming) shown[aiming.index ?? shown.length] = aiming.dart;
       // Under the darts, and gone while one is being aimed, loupe included.
-      if (!aiming) guide?.draw(context);
+      if (!aiming && !hover) guide?.draw(context);
       context.save();
       context.lineWidth = 2;
       context.font = "bold 20px sans-serif";
@@ -682,6 +701,9 @@ export function gamePanel(
         context.fillText(String(i + 1), x + 8, y - 8);
       });
       context.restore();
+      // Last, to magnify the board as just drawn. Gone with the view off screen.
+      if (view.offsetParent === null) hover = null;
+      else if (hover && !aiming) showLoupe(loupe, view, hover);
     },
   };
 }
