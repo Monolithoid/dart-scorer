@@ -91,6 +91,7 @@ var game: GamePanel | undefined = gamePanel(
   drawView,
   shoot,
   () => frameReady && map !== null,
+  () => viewJpeg(),
 );
 
 /** What was seen on the board no longer fits the view. */
@@ -589,6 +590,14 @@ function leaveTab(tab: Tab): void {
   loupeCanvas.hidden = true;
 }
 
+/** The last rectified view, as a base64 JPEG. */
+function viewJpeg(): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = VIEW_SIZE;
+  canvas.getContext("2d")!.putImageData(viewPixels, 0, 0);
+  return canvas.toDataURL("image/jpeg", 0.92).split(",")[1];
+}
+
 /**
  * The rectified view of the camera alone, as a base64 JPEG, realigned first if
  * the camera has moved; with what the player should know about that.
@@ -596,10 +605,7 @@ function leaveTab(tab: Tab): void {
 function viewImage(): { image: string; note: string } | null {
   if (!map || !frameReady) return null;
   const note = realignCalibration();
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = VIEW_SIZE;
-  canvas.getContext("2d")!.putImageData(viewPixels, 0, 0);
-  return { image: canvas.toDataURL("image/jpeg", 0.92).split(",")[1], note };
+  return { image: viewJpeg(), note };
 }
 
 startTabs(game.active() ? "game" : "players", leaveTab);

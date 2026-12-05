@@ -143,7 +143,7 @@ describe("Recorder", () => {
   });
 });
 
-describe("Recorder in learning mode", () => {
+describe("Recorder with auto detection", () => {
   const detected = { signal: "detected" as const, late: false };
   const hand = [{ ...second, origin: "hand" as const }];
 
@@ -196,6 +196,18 @@ describe("Recorder in learning mode", () => {
     await recorder.validate(0, [first, second], "501");
 
     expect(sent[0].body).not.toHaveProperty("throws");
+  });
+
+  it("judges the volley against the proposal that replaced the first one", async () => {
+    const { recorder, sent } = setup();
+    recorder.added([{ ...first, origin: "detected" }], detected);
+    recorder.replaced([{ ...second, origin: "llm" }]);
+    await recorder.validate(0, [second], "501");
+
+    expect(sent[0].body.mark).toBe("validated");
+    expect(sent[0].body.darts).toEqual([{ ...second, origin: "llm" }]);
+    expect(sent[0].body.proposed.map((d: any) => d.origin)).toEqual(["detected", "llm"]);
+    expect(sent[0].body.throws.map((t: any) => t.signal)).toEqual(["detected"]);
   });
 
   it("doubts the order of a revised volley", async () => {

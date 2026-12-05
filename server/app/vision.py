@@ -9,7 +9,7 @@ import base64
 import binascii
 import logging
 import time
-from typing import Literal
+from typing import Annotated, Literal
 
 import openai
 from fastapi import APIRouter, Depends, HTTPException
@@ -58,6 +58,14 @@ point enters the board, even if you have to estimate it behind the barrel; and
 tail_x and tail_y, the back end of the dart (its flight) as it appears in the
 image."""
 
+# Added to the prompt when the earlier images of the volley come with the board.
+SEQUENCE_PROMPT = """
+
+The images are successive views of the same volley, in the order they were taken,
+each meant to show one more dart than the one before. Report the darts of the
+last image, listed in the order in which they appear across the images. Any
+positions asked for are those in the last image."""
+
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/vision", dependencies=[Depends(current_user)])
 
@@ -70,6 +78,10 @@ class Status(BaseModel):
 class Image(BaseModel):
     # JPEG of the rectified view, in base64.
     image: str = Field(min_length=1, max_length=MAX_IMAGE)
+    # The views before it in the volley, oldest first, to tell the order of the darts.
+    earlier: list[Annotated[str, Field(min_length=1, max_length=MAX_IMAGE)]] = Field(
+        default_factory=list, max_length=2
+    )
 
 
 class Dart(BaseModel):
@@ -152,11 +164,13 @@ def score(dart: Dart) -> Score:
     return Score(ring=dart.ring, sector=dart.sector, points=points, **places)
 
 
-def ask(image: str) -> Reading:
+def ask(images: list[str]) -> Reading:
     settings = vision_settings.load()
     model, effort = settings.model, settings.effort
     asked = PlacedDarts if settings.positions else Darts
     prompt = PROMPT + POSITIONS_PROMPT if settings.positions else PROMPT
+    if len(images) > 1:
+        prompt += SEQUENCE_PROMPT
     # No retry: the player waits, and can ask again.
     client = openai.OpenAI(
         api_key=config.vision_api_key(), timeout=TIMEOUT_SECONDS, max_retries=0
@@ -172,12 +186,15 @@ def ask(image: str) -> Reading:
             {
                 "role": "user",
                 "content": [
-                    {
-                        "type": "input_image",
-                        "image_url": f"data:image/jpeg;base64,{image}",
-                        # Not reduced: the prompt gives positions in pixels.
-                        "detail": "high",
-                    },
+                    *(
+                        {
+                            "type": "input_image",
+                            "image_url": f"data:image/jpeg;base64,{image}",
+                            # Not reduced: the prompt gives positions in pixels.
+                            "detail": "high",
+                        }
+                        for image in images
+                    ),
                     {"type": "input_text", "text": prompt},
                 ],
             }
@@ -218,14 +235,16 @@ def status() -> Status:
 def read_board(body: Image) -> Reading:
     if not config.vision_api_key():
         raise HTTPException(503, "The vision model is not configured.")
+    images = [*body.earlier, body.image]
+    for image in images:
+        try:
+            content = base64.b64decode(image, validate=True)
+        except binascii.Error as error:
+            raise HTTPException(422, "Not a JPEG image.") from error
+        if not content.startswith(b"\xff\xd8\xff"):
+            raise HTTPException(422, "Not a JPEG image.")
     try:
-        content = base64.b64decode(body.image, validate=True)
-    except binascii.Error as error:
-        raise HTTPException(422, "Not a JPEG image.") from error
-    if not content.startswith(b"\xff\xd8\xff"):
-        raise HTTPException(422, "Not a JPEG image.")
-    try:
-        return ask(body.image)
+        return ask(images)
     except openai.APITimeoutError as error:
         raise HTTPException(504, "The vision model took too long.") from error
     except openai.APIStatusError as error:

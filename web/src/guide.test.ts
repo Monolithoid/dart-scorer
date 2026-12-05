@@ -11,6 +11,7 @@ const ready: Situation = {
   detector: "watching",
   justTaken: false,
   unseen: false,
+  reading: false,
 };
 
 describe("cue", () => {
@@ -27,6 +28,7 @@ describe("cue", () => {
       { canAdd: false },
       { darts: 3 },
       { justTaken: true },
+      { reading: true },
       { detector: "unset" },
       { detector: "starting" },
       { detector: "moving" },

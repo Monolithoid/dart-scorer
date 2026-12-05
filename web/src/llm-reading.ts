@@ -1,13 +1,15 @@
 /**
- * The board read by a vision model, on request: the answer is shown, and entered
- * in the volley if it is still empty, for the player to check and correct.
- * Offered only if the server has a model.
+ * The board read by a vision model. Asked by the player, the answer is entered in
+ * the volley if it is still empty. With auto detection, a volley entirely
+ * detected is sent by itself, and the answer replaces the detected darts. Offered
+ * only if the server has a model.
  */
 
 import { api } from "./api";
 import type { GamePanel } from "./games/panel";
-import { scoreLabel } from "./games/match";
+import { scoreLabel, type Dart } from "./games/match";
 import { drawReadDarts, enteredDart, tipAgrees, type ReadDart } from "./llm-darts";
+import type { Origin } from "./recorder";
 
 export interface Reading {
   darts: ReadDart[];
@@ -71,24 +73,28 @@ export function llmReading(
     show("");
   }
 
-  async function ask(): Promise<void> {
-    const view = viewImage();
-    if (!view) {
-      show("Start and calibrate the camera first.");
-      return;
-    }
+  /**
+   * Asks about the last image, the earlier ones telling in which order the darts
+   * landed. `use` takes the darts read and says what became of them.
+   */
+  async function send(
+    images: readonly string[],
+    note: string,
+    use: (darts: (Dart & { origin: Origin })[]) => string,
+  ): Promise<void> {
     clear();
     const request = asked;
     button.disabled = true;
-    const { image } = view;
     // The image the answer will be about, for the record of the volley.
     const shot = game.shoot();
-    const note = view.note && ` ${view.note}`;
     show(`Asking the LLM…${note}`);
     const time = new Date().toLocaleTimeString("en-GB");
     let reading: Reading;
     try {
-      reading = await api<Reading>("/vision", "POST", { image });
+      reading = await api<Reading>("/vision", "POST", {
+        image: images.at(-1),
+        earlier: images.slice(0, -1),
+      });
     } catch (error) {
       if (request !== asked) return;
       button.disabled = false;
@@ -100,19 +106,39 @@ export function llmReading(
     button.disabled = false;
     read = reading.darts;
     game.noteReading(reading, shot);
-    const entered = game.fill(
+    const outcome = use(
       read.map((dart) => {
         const zone = dart.ring !== "miss" && !tipAgrees(dart);
         return { ...enteredDart(dart), origin: zone ? "llm-zone" : "llm" };
       }),
     );
-    const outcome = !read.length
-      ? ""
-      : entered
-        ? ` ${entered} of ${read.length} entered: check each one.`
-        : " Not entered: it takes an empty volley and auto detection off.";
     show(describeReading(reading, time) + outcome + note);
   }
+
+  async function ask(): Promise<void> {
+    const view = viewImage();
+    if (!view) {
+      show("Start and calibrate the camera first.");
+      return;
+    }
+    await send([view.image], view.note && ` ${view.note}`, (darts) => {
+      if (!darts.length) return "";
+      const entered = game.fill(darts);
+      return entered
+        ? ` ${entered} of ${darts.length} entered: check each one.`
+        : " Not entered: it takes an empty volley and auto detection off.";
+    });
+  }
+
+  // With auto detection, a volley entirely detected is read without being asked.
+  game.onDetected((images, replace) => {
+    if (panel.hidden || !toggle.checked) return null;
+    return send(images, "", (darts) =>
+      replace(darts)
+        ? " They replace the detected darts: check each one."
+        : " The detected darts are kept.",
+    );
+  });
 
   toggle.addEventListener("change", () => {
     button.hidden = !toggle.checked;

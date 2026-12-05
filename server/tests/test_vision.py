@@ -217,3 +217,24 @@ def test_api_failure(monkeypatch, error: Exception, status: int) -> None:
 
     assert response.status_code == status
     assert "secret" not in response.text
+
+
+def test_reads_a_volley_from_its_successive_images(monkeypatch) -> None:
+    calls = model(monkeypatch)
+    images = [base64.b64encode(b"\xff\xd8\xff" + bytes([n])).decode() for n in range(3)]
+
+    body = {"image": images[2], "earlier": images[:2]}
+    assert signed_in(ADMIN).post("/api/vision", json=body).status_code == 200
+
+    content = calls[0]["input"][0]["content"]
+    assert [part["image_url"].split(",")[1] for part in content[:3]] == images
+    assert "successive views" in content[3]["text"]
+
+
+def test_refuses_too_many_or_unusable_earlier_images(monkeypatch) -> None:
+    calls = model(monkeypatch)
+    client = signed_in(ADMIN)
+
+    for earlier in ([JPEG] * 3, ["bm90IGFuIGltYWdl"]):
+        assert client.post("/api/vision", json={"image": JPEG, "earlier": earlier}).status_code == 422
+    assert not calls

@@ -21,7 +21,7 @@ async function start(): Promise<void> {
   if (user.admin) {
     adminPanel();
     // Only the volleys of administrators are recorded.
-    element("#recording").hidden = element("#learning").hidden = false;
+    element("#recording").hidden = false;
     void visionSettings();
   }
   // The app starts when its module is loaded.

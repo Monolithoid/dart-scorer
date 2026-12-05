@@ -729,7 +729,7 @@ kbd {
   font-size: 0.9rem;
 }
 
-/* Learning mode: seen from the throwing line. */
+/* Guidance of the auto detection: seen from the throwing line. */
 
 #guide-frame {
   position: fixed;
