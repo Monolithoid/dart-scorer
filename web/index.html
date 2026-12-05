@@ -122,12 +122,17 @@
         </div>
         <div id="play" hidden>
           <div id="guide-frame" aria-hidden="true" hidden></div>
-          <p id="guide" role="status" hidden></p>
-          <ol id="scores"></ol>
-          <ol id="rope" aria-label="Numbers held by each team" hidden></ol>
           <div class="table">
-            <canvas id="view" aria-label="Board"></canvas>
+            <div class="stage">
+              <p id="guide" role="status" hidden></p>
+              <ol id="scores" aria-label="Player at the board"></ol>
+              <ol id="rope" aria-label="Numbers held by each team" hidden></ol>
+              <div class="board-area">
+                <canvas id="view" aria-label="Board"></canvas>
+              </div>
+            </div>
             <div class="card console">
+              <ol id="standings" aria-label="Scores"></ol>
               <p id="volley" aria-live="polite"></p>
               <div id="darts"></div>
               <div class="actions">

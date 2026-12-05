@@ -121,6 +121,7 @@ export function gamePanel(
   const startGame = element<HTMLButtonElement>("#start-game");
   const setupHint = element<HTMLParagraphElement>("#setup-hint");
   const scores = element<HTMLOListElement>("#scores");
+  const standings = element<HTMLOListElement>("#standings");
   const darts = element<HTMLDivElement>("#darts");
   const message = element<HTMLParagraphElement>("#volley");
   const missButton = element<HTMLButtonElement>("#miss");
@@ -312,8 +313,9 @@ export function gamePanel(
   }
 
   function showScores(values: string[], active: number, details?: string[]): void {
-    scores.replaceChildren(
-      ...saved!.match.players.map((name, i) => {
+    // Above the board, the player at it; beside it, everybody when there are more.
+    const items = () =>
+      saved!.match.players.map((name, i) => {
         const item = document.createElement("li");
         const label = document.createElement("span");
         const score = document.createElement("strong");
@@ -328,8 +330,10 @@ export function gamePanel(
         item.classList.toggle("active", i === active);
         if (i === active) item.setAttribute("aria-current", "true");
         return item;
-      }),
-    );
+      });
+    scores.replaceChildren(...items().filter((_, i) => i === active));
+    standings.replaceChildren(...items());
+    standings.hidden = saved!.match.players.length < 2;
   }
 
   /** The numbers from 1 to 20, coloured by the team holding them. */
