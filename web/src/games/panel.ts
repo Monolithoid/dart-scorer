@@ -6,6 +6,8 @@ import { Detector, type DetectorState } from "../detection/detector";
 import { toGrey } from "../detection/image";
 import type { Lean } from "../detection/tip";
 import type { Point } from "../homography";
+import { Recorder, type Origin, type Shot } from "../recorder";
+import { recorderOptions } from "../record-options";
 import { showTab } from "../tabs";
 import { boardToView, viewToBoard } from "../view";
 import {
@@ -50,7 +52,11 @@ export interface GamePanel {
    * detection is on, which would count the same darts again.
    * @returns how many were entered.
    */
-  fill(darts: readonly Dart[]): number;
+  fill(darts: readonly (Dart & { origin: Origin })[]): number;
+  /** Keeps with the record of the volley what the vision model answered. */
+  noteReading(reading: unknown, shot: Shot | null): void;
+  /** What the camera shows now, if volleys are to be recorded. */
+  shoot(): Shot | null;
 }
 
 const DETECTION_MESSAGES: Record<DetectorState, string> = {
@@ -71,11 +77,13 @@ function element<T extends HTMLElement>(selector: string): T {
 /**
  * @param view canvas showing the board, in view pixels.
  * @param redraw repaints that canvas at once.
+ * @param shoot what the camera shows now; null without a calibrated camera.
  */
 export function gamePanel(
   view: HTMLCanvasElement,
   loupe: HTMLCanvasElement,
   redraw: () => void,
+  shoot: () => Shot | null,
 ): GamePanel {
   const setup = element<HTMLFormElement>("#setup");
   const play = element<HTMLDivElement>("#play");
@@ -110,6 +118,11 @@ export function gamePanel(
   let aiming: { index: number | null; dart: Dart; offset: Point; pointer: number } | null = null;
 
   const detector = new Detector();
+  const withDetection = () => {
+    const shot = shoot();
+    return shot && { ...shot, detection: autoDetect.checked ? detector.state : "off" };
+  };
+  const recorder = new Recorder(recorderOptions(withDetection), saved?.match.current.length ?? 0);
 
   function restartDetection(): void {
     detector.reset();
@@ -294,9 +307,12 @@ export function gamePanel(
   /** Puts a dart in place of the dart `index`, or adds it. */
   function place(index: number | null, dart: Dart): void {
     selected = null;
-    update(
-      index === null ? addDart(saved!.match, dart, rules()) : moveDart(saved!.match, index, dart),
-    );
+    if (index !== null) {
+      update(moveDart(saved!.match, index, dart));
+      return;
+    }
+    recorder.added([{ ...dart, origin: "hand" }]);
+    update(addDart(saved!.match, dart, rules()));
   }
 
   /** The dart a press acts on: an existing one, a new one (null) or none. */
@@ -381,6 +397,7 @@ export function gamePanel(
     selected = null;
     draftError = "";
     saved = chosenSetup();
+    recorder.reset();
     update(saved.match);
     // Darts of the last game may still be on the board.
     detector.endVolley();
@@ -402,8 +419,15 @@ export function gamePanel(
   });
   nextButton.addEventListener("click", () => {
     selected = null;
+    const { match } = saved!;
+    const next = nextVolley(match, rules());
+    if (next !== match) {
+      const { closed } = rules()(match);
+      void recorder.validate(match.volleys.length, match.current, saved!.game, closed);
+    }
+    // After the record, which tells the state the volley was played in.
     detector.endVolley();
-    update(nextVolley(saved!.match, rules()));
+    update(next);
   });
   reopenButton.addEventListener("click", () => {
     selected = null;
@@ -445,6 +469,7 @@ export function gamePanel(
     saved = selected = null;
     stopAiming();
     saveMatch(null);
+    recorder.reset();
     render();
     redraw();
     showTab("players");
@@ -463,10 +488,16 @@ export function gamePanel(
       if (match.current.length || !read.length || !canAddDart(match, rules())) return 0;
       selected = null;
       // A dart after a bust or a winning one is left out.
-      const filled = read.reduce((next, dart) => addDart(next, dart, rules()), match);
+      const filled = read.reduce((next, { tip }) => addDart(next, { tip }, rules()), match);
+      recorder.added(filled.current.map(({ tip }, i) => ({ tip, origin: read[i].origin })));
       update(filled);
       return filled.current.length;
     },
+    noteReading(reading, shot) {
+      // A reading made while drafting sectors is about no volley.
+      if (saved && !isDrafting(saved)) recorder.read(reading, shot);
+    },
+    shoot: () => recorder.shoot(),
     watch(image, leans) {
       // While a dart is placed by hand, detection waits: nothing gets lost.
       if (!saved || !autoDetect.checked || aiming) return;
@@ -475,7 +506,10 @@ export function gamePanel(
       if (found?.type !== "dart") return;
       const dart = { tip: viewToBoard(found.tip) };
       if (isDrafting(saved)) draft(draftSector(saved.sectors, dart));
-      else if (canAddDart(saved.match, rules())) update(addDart(saved.match, dart, rules()));
+      else if (canAddDart(saved.match, rules())) {
+        recorder.added([{ ...dart, origin: "detected" }]);
+        update(addDart(saved.match, dart, rules()));
+      }
     },
     draw(context) {
       if (!saved) return;

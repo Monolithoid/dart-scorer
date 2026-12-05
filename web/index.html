@@ -52,7 +52,7 @@
             <button id="capture" type="button" disabled>Capture</button>
           </fieldset>
         </div>
-        <p id="status" class="banner" role="status">The image stays in your browser.</p>
+        <p id="status" class="banner" role="status">Start the camera, then calibrate it.</p>
         <div class="images">
           <p id="camera-off" class="card empty">The camera is off.</p>
           <canvas id="frame" width="640" height="360" aria-label="Camera image" hidden></canvas>
@@ -147,6 +147,12 @@
                 </label>
                 <button id="board-empty" type="button" disabled>Board is empty</button>
                 <span id="detection" aria-live="polite"></span>
+              </div>
+              <div id="recording" class="detection" hidden>
+                <label class="check">
+                  <input id="record-on" type="checkbox" checked /> Record volleys
+                </label>
+                <span id="record-status" aria-live="polite"></span>
               </div>
               <div id="opinion" class="detection" hidden>
                 <label class="check">

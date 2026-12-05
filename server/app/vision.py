@@ -2,7 +2,7 @@
 
 Off unless VISION_API_KEY is set. The browser sends the rectified view of the
 board; the model says what each dart scores, and on request where it is. Nothing
-is stored: the player checks the darts that the page enters from the answer.
+is stored here: the player checks the darts that the page enters from the answer.
 """
 
 import base64

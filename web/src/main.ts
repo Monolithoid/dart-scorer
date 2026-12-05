@@ -9,6 +9,7 @@ import { canvasPoint, showLoupe } from "./loupe";
 import { carried, realign, rimOf } from "./realign";
 import { rectify, samplingMap } from "./rectify";
 import { llmReading, type LlmReading } from "./llm-reading";
+import type { Shot } from "./recorder";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
 import { startTabs, type Tab } from "./tabs";
 import { VIEW_SIZE } from "./view";
@@ -84,7 +85,7 @@ let cameraOn = false;
 let frameReady = false;
 // `var`: drawView reads them while they are being created.
 var opinion: LlmReading | undefined;
-var game: GamePanel | undefined = gamePanel(viewCanvas, loupeCanvas, drawView);
+var game: GamePanel | undefined = gamePanel(viewCanvas, loupeCanvas, drawView, shoot);
 
 /** What was seen on the board no longer fits the view. */
 function viewChanged(): void {
@@ -383,21 +384,40 @@ function cancelPicking(): void {
     : "Press “Calibrate” when the whole board is visible.";
 }
 
-/** Downloads the current frame, its rectified view and the calibration. */
-function capture(): void {
+/** The frame the camera shows now and its rectified view, as images. */
+function snapshot(type: "image/png" | "image/jpeg"): { camera: string; view: string } {
   const canvas = document.createElement("canvas");
-  canvas.width = cameraCanvas.width;
-  canvas.height = cameraCanvas.height;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(video, 0, 0);
-  const camera = canvas.toDataURL("image/png");
-  rectify(context.getImageData(0, 0, canvas.width, canvas.height), map!, viewPixels);
+  const camera = canvas.toDataURL(type, 0.95);
+  const pixels = context.createImageData(VIEW_SIZE, VIEW_SIZE);
+  rectify(context.getImageData(0, 0, canvas.width, canvas.height), map!, pixels);
   canvas.width = canvas.height = VIEW_SIZE;
-  context.putImageData(viewPixels, 0, 0);
-  const view = canvas.toDataURL("image/png");
+  context.putImageData(pixels, 0, 0);
+  return { camera, view: canvas.toDataURL(type, 0.95) };
+}
 
+/** What a recorded volley keeps of the camera; null without a calibrated one. */
+function shoot(): Shot | null {
+  if (!map || !frameReady || !calibration) return null;
+  const { camera, view } = snapshot("image/jpeg");
+  return {
+    time: new Date().toISOString(),
+    camera: camera.split(",")[1],
+    view: view.split(",")[1],
+    calibration,
+    boardToCamera: [...calibrate(calibration.clicks)],
+    dartsInView: dartsInView(calibration),
+  };
+}
+
+/** Downloads the current frame, its rectified view and the calibration. */
+function capture(): void {
+  const images = snapshot("image/png");
   const time = new Date();
-  const record = captureRecord(time, calibration!, noteInput.value.trim(), { camera, view });
+  const record = captureRecord(time, calibration!, noteInput.value.trim(), images);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
     new Blob([JSON.stringify(record)], { type: "application/json" }),

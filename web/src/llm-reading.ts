@@ -81,6 +81,8 @@ export function llmReading(
     const request = asked;
     button.disabled = true;
     const { image } = view;
+    // The image the answer will be about, for the record of the volley.
+    const shot = game.shoot();
     const note = view.note && ` ${view.note}`;
     show(`Asking the LLM…${note}`);
     const time = new Date().toLocaleTimeString("en-GB");
@@ -97,7 +99,13 @@ export function llmReading(
     if (request !== asked) return;
     button.disabled = false;
     read = reading.darts;
-    const entered = game.fill(read.map(enteredDart));
+    game.noteReading(reading, shot);
+    const entered = game.fill(
+      read.map((dart) => {
+        const zone = dart.ring !== "miss" && !tipAgrees(dart);
+        return { ...enteredDart(dart), origin: zone ? "llm-zone" : "llm" };
+      }),
+    );
     const outcome = !read.length
       ? ""
       : entered

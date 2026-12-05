@@ -20,6 +20,8 @@ async function start(): Promise<void> {
   element("#account").hidden = element("nav").hidden = element("main").hidden = false;
   if (user.admin) {
     adminPanel();
+    // Only the volleys of administrators are recorded.
+    element("#recording").hidden = false;
     void visionSettings();
   }
   // The app starts when its module is loaded.

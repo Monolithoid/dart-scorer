@@ -30,6 +30,29 @@ calibration made before this feature. Tried on a few images and on simulated mov
 view and the calibration. These files may show the room: keep them out of the
 repository.
 
+## Recorded volleys
+
+The volleys of **administrators** are kept on the server, as future training and
+test data; nothing is kept for the other accounts. **Record volleys** in the
+**Game** tab, on by default for them, turns it off. A volley is recorded when it
+is validated with a calibrated camera: the darts and who put each one there (hand,
+auto detection or LLM), what was proposed, the LLM answer, and, when the last dart
+was entered and at validation, the full camera image, the rectified view and the
+calibration with its correction and dart directions; also the images taken when
+the LLM was asked. These images may show the room. A dart of origin `llm-zone`
+is in the middle of the zone the LLM read, not at its tip. A volley marked
+`closed` (bust, win) may show more darts than it lists. Nothing checks that the
+darts were still on the board in an image.
+
+A volley is marked `validated`, or `corrected` if a proposed dart was changed, or
+if the volley was changed after **Previous volley**. `validated` means the player
+accepted the volley, not that each position was checked. Corrections add a revision:
+nothing is rewritten or deleted. Each volley is a directory of `volleys/` in the
+data directory, a few images of some hundreds of kilobytes each; nothing prunes
+it. A volley is not recorded without camera, if a dart was entered while the camera
+or the recording was off, or if the page was reloaded while its darts were being
+entered; and a record that fails to send is lost.
+
 ## Vision model (experimental)
 
 With an OpenAI API key in `VISION_API_KEY`, the **Game** tab offers an **LLM
@@ -37,12 +60,12 @@ reading**, off until checked: **Ask the LLM** sends the rectified view of the
 board to an OpenAI model and shows what it reads. If the volley is still empty,
 the darts read are entered in it, to be checked and corrected on the board; darts
 already entered are never replaced, and nothing is entered while auto detection
-is on. Take the darts out between volleys, or they are read again. The server stores neither the image nor the
-answer. Only the rectified view leaves the browser; it may still show a little of
+is on. Take the darts out between volleys, or they are read again. Only the rectified view goes to the model; it may still show a little of
 what surrounds the board.
 
 Every allowed account can use it, without a quota, on the owner of the key's
-bill. In the **Admin** tab, administrators pick the model (default
+bill. The server stores the answer and the images only with a recorded volley
+(see above). In the **Admin** tab, administrators pick the model (default
 `gpt-6.2-astra`) and its reasoning effort: a lower effort should answer sooner,
 maybe less accurately; the efforts accepted depend on the model. They can also ask
 where each dart is: its tip and its back are then drawn on the board. A dart is
@@ -88,7 +111,7 @@ Vite forwards `/api` to the server on port 8000.
 
 Administrators are always allowed. The accounts they add are kept in
 `accounts.json` in the data directory, next to `vision.json` (the settings of the
-vision model) and `session.key`, which signs the
+vision model), `volleys/` and `session.key`, which signs the
 session cookies (delete it to sign everybody out). Only Gmail and Google
 Workspace accounts are accepted.
 
