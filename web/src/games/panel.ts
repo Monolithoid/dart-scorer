@@ -6,7 +6,9 @@ import { Detector, type DetectorState } from "../detection/detector";
 import { toGrey } from "../detection/image";
 import type { Lean } from "../detection/tip";
 import type { Point } from "../homography";
-import { Recorder, type Origin, type Shot } from "../recorder";
+import { cue } from "../guide";
+import { learning } from "../learning";
+import { Recorder, type Origin, type Shot, type Signal } from "../recorder";
 import { recorderOptions } from "../record-options";
 import { showTab } from "../tabs";
 import { boardToView, viewToBoard } from "../view";
@@ -36,6 +38,8 @@ import { keepPlayed } from "./x01";
 const GRAB_WHILE_ADDING = 6;
 /** The same when no dart can be added: grabbing is then the only meaning. */
 const GRAB_WHEN_FULL = 24;
+/** How long the thrower is told to wait once a dart is taken, in milliseconds. */
+const TAKEN_MS = 1000;
 
 export interface GamePanel {
   /** Whether a match is on screen. */
@@ -78,12 +82,14 @@ function element<T extends HTMLElement>(selector: string): T {
  * @param view canvas showing the board, in view pixels.
  * @param redraw repaints that canvas at once.
  * @param shoot what the camera shows now; null without a calibrated camera.
+ * @param calibrated whether the camera is running and calibrated.
  */
 export function gamePanel(
   view: HTMLCanvasElement,
   loupe: HTMLCanvasElement,
   redraw: () => void,
   shoot: () => Shot | null,
+  calibrated: () => boolean,
 ): GamePanel {
   const setup = element<HTMLFormElement>("#setup");
   const play = element<HTMLDivElement>("#play");
@@ -124,10 +130,46 @@ export function gamePanel(
   };
   const recorder = new Recorder(recorderOptions(withDetection), saved?.match.current.length ?? 0);
 
+  /** Whether the image moved since a dart was last taken or the board cleared. */
+  let moved = false;
+  let takenUntil = 0;
+  // Made below, once the detection can be restarted.
+  let guide: ReturnType<typeof learning> | null = null;
+
+  /** Tells the thrower of learning mode what to do now. */
+  function showCue(): void {
+    if (!guide?.on() || !saved) return;
+    const drafting = isDrafting(saved);
+    const situation = drafting ? null : rulesOf(saved)(saved.match);
+    guide.show(
+      cue({
+        calibrated: calibrated(),
+        drafting,
+        over: situation !== null && situation.winner !== null,
+        canAdd: !drafting && canAddDart(saved.match, rules()),
+        darts: saved.match.current.length,
+        detector: detector.state,
+        justTaken: performance.now() < takenUntil,
+        unseen: moved && detector.state === "watching",
+      }),
+    );
+  }
+
+  /** A dart just joined the volley: the next one waits a moment. */
+  function taken(): void {
+    moved = false;
+    if (!guide?.on()) return;
+    takenUntil = performance.now() + TAKEN_MS;
+    guide.taken();
+    setTimeout(showCue, TAKEN_MS);
+  }
+
   function restartDetection(): void {
     detector.reset();
+    moved = false;
     emptyButton.disabled = !autoDetect.checked;
     detectionLine.textContent = autoDetect.checked ? DETECTION_MESSAGES.unset : "";
+    showCue();
   }
 
   /** What went wrong with the last drafting dart. */
@@ -267,6 +309,7 @@ export function gamePanel(
         `${draftError}${match.players[next]}: throw with your weak hand and touch ` +
         "the sector hit on the board, or draw one at random.";
       reopenButton.disabled = next === 0;
+      showCue();
       redraw();
       return;
     }
@@ -301,6 +344,7 @@ export function gamePanel(
     removeButton.disabled = over || selected === null;
     nextButton.disabled = doubleOut.disabled = over;
     reopenButton.disabled = !canReopenVolley(match);
+    showCue();
     redraw();
   }
 
@@ -311,7 +355,15 @@ export function gamePanel(
       update(moveDart(saved!.match, index, dart));
       return;
     }
-    recorder.added([{ ...dart, origin: "hand" }]);
+    let guided: { signal: Signal; late: boolean } | undefined;
+    if (guide?.on()) {
+      // A planted dart that nothing moved for was there before the last one was taken.
+      const late = dart.tip !== null && !moved && saved!.match.current.length > 0;
+      guided = { signal: dart.tip ? "hand" : "miss", late };
+    }
+    recorder.added([{ ...dart, origin: "hand" }], guided);
+    detector.accept();
+    taken();
     update(addDart(saved!.match, dart, rules()));
   }
 
@@ -415,6 +467,7 @@ export function gamePanel(
   removeButton.addEventListener("click", () => {
     const index = selected!;
     selected = null;
+    recorder.removed(index, saved!.match.current.length);
     update(removeDart(saved!.match, index));
   });
   nextButton.addEventListener("click", () => {
@@ -427,6 +480,7 @@ export function gamePanel(
     }
     // After the record, which tells the state the volley was played in.
     detector.endVolley();
+    moved = false;
     update(next);
   });
   reopenButton.addEventListener("click", () => {
@@ -464,6 +518,17 @@ export function gamePanel(
       if (type === "keydown" && !event.repeat && !aiming) nextButton.click();
     });
   }
+  document.addEventListener("keydown", (event) => {
+    const { key, ctrlKey, altKey, metaKey, repeat } = event;
+    if (key.toLowerCase() !== "m" || ctrlKey || altKey || metaKey || repeat || aiming) return;
+    // Not shown on another tab.
+    if (missButton.offsetParent === null) return;
+    // The key adds a miss: it never turns a chosen dart into one.
+    selected = null;
+    render();
+    // A disabled button ignores the click.
+    missButton.click();
+  });
   endButton.addEventListener("click", () => {
     if (!isOver() && !confirm("End this game? Its scores will be lost.")) return;
     saved = selected = null;
@@ -475,6 +540,11 @@ export function gamePanel(
     showTab("players");
   });
 
+  guide = learning((detectionSwitched) => {
+    // A detection already running goes on, mid-volley included.
+    if (detectionSwitched) restartDetection();
+    render();
+  }, redraw);
   showSetup();
   restartDetection();
   render();
@@ -503,11 +573,20 @@ export function gamePanel(
       if (!saved || !autoDetect.checked || aiming) return;
       const found = detector.see(toGrey(image), leans);
       detectionLine.textContent = DETECTION_MESSAGES[detector.state];
-      if (found?.type !== "dart") return;
+      if (detector.state === "moving" && !detector.accepting) moved = true;
+      if (found?.type === "cleared") moved = false;
+      if (found?.type !== "dart") {
+        showCue();
+        return;
+      }
       const dart = { tip: viewToBoard(found.tip) };
       if (isDrafting(saved)) draft(draftSector(saved.sectors, dart));
       else if (canAddDart(saved.match, rules())) {
-        recorder.added([{ ...dart, origin: "detected" }]);
+        recorder.added(
+          [{ ...dart, origin: "detected" }],
+          guide?.on() ? { signal: "detected", late: false } : undefined,
+        );
+        taken();
         update(addDart(saved.match, dart, rules()));
       }
     },
@@ -515,6 +594,8 @@ export function gamePanel(
       if (!saved) return;
       const shown: (Dart | undefined)[] = [...saved.match.current];
       if (aiming) shown[aiming.index ?? shown.length] = aiming.dart;
+      // Under the darts, and gone while one is being aimed, loupe included.
+      if (!aiming) guide?.draw(context);
       context.save();
       context.lineWidth = 2;
       context.font = "bold 20px sans-serif";

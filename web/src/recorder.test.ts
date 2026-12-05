@@ -142,3 +142,68 @@ describe("Recorder", () => {
     expect(messages).toEqual(["Volley not recorded: offline"]);
   });
 });
+
+describe("Recorder in learning mode", () => {
+  const detected = { signal: "detected" as const, late: false };
+  const hand = [{ ...second, origin: "hand" as const }];
+
+  it("keeps an image for each dart, in order", async () => {
+    let images = 0;
+    const { recorder, sent } = setup({ shoot: () => ({ ...shot, camera: `c${++images}` }) });
+    recorder.added([{ ...first, origin: "detected" }], detected);
+    recorder.added(hand, { signal: "hand", late: false });
+    await recorder.validate(0, [first, second], "501");
+
+    expect(sent[0].body.throws.map((t: any) => [t.signal, t.shot.camera])).toEqual([
+      ["detected", "c1"],
+      ["hand", "c2"],
+    ]);
+    expect(sent[0].body.orderCertain).toBe(true);
+  });
+
+  it("drops the image of a removed dart", async () => {
+    const { recorder, sent } = setup();
+    recorder.added([{ ...first, origin: "detected" }], detected);
+    recorder.removed(0, 1);
+    recorder.added(hand, { signal: "hand", late: false });
+    await recorder.validate(0, [second], "501");
+
+    expect(sent[0].body.throws.map((t: any) => t.signal)).toEqual(["hand"]);
+    expect(sent[0].body.orderCertain).toBe(true);
+  });
+
+  it("doubts the order of a dart entered late or after a gap", async () => {
+    const late = setup();
+    late.recorder.added([{ ...first, origin: "detected" }], detected);
+    late.recorder.added(hand, { signal: "hand", late: true });
+    await late.recorder.validate(0, [first, second], "501");
+
+    const gap = setup();
+    gap.recorder.added([{ ...first, origin: "detected" }], detected);
+    gap.recorder.added([{ ...second, origin: "detected" }], detected);
+    gap.recorder.removed(0, 2);
+    gap.recorder.added([{ ...first, origin: "hand" }], { signal: "hand", late: false });
+    await gap.recorder.validate(0, [second, first], "501");
+
+    expect(late.sent[0].body.orderCertain).toBe(false);
+    expect(gap.sent[0].body.orderCertain).toBe(false);
+  });
+
+  it("says nothing of the throws of a volley only partly guided", async () => {
+    const { recorder, sent } = setup();
+    recorder.added([{ ...first, origin: "hand" }]);
+    recorder.added(hand, { signal: "hand", late: false });
+    await recorder.validate(0, [first, second], "501");
+
+    expect(sent[0].body).not.toHaveProperty("throws");
+  });
+
+  it("doubts the order of a revised volley", async () => {
+    const { recorder, sent } = setup();
+    recorder.added([{ ...first, origin: "detected" }], detected);
+    await recorder.validate(0, [first], "501");
+    await recorder.validate(0, [first, second], "501");
+
+    expect(sent[1].body.orderCertain).toBe(false);
+  });
+});

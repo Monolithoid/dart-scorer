@@ -729,6 +729,40 @@ kbd {
   font-size: 0.9rem;
 }
 
+/* Learning mode: seen from the throwing line. */
+
+#guide-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  border: clamp(0.75rem, 2.5vmin, 2rem) solid #f28c18;
+  pointer-events: none;
+}
+
+#guide-frame.ready {
+  border-color: #1fb85f;
+}
+
+#guide {
+  margin: 0 0 1rem;
+  padding: 0.6rem 1rem;
+  border-radius: 0.9rem;
+  background: #f28c18;
+  color: #14120f;
+  font-size: clamp(1.5rem, 4vw, 2.5rem);
+  font-weight: 800;
+  text-align: center;
+}
+
+#guide.ready {
+  background: #1fb85f;
+}
+
+/* Room for the instruction, with the whole board still on screen. */
+#play:has(#guide:not([hidden])) #view {
+  width: min(100%, max(20rem, calc(100vh - 20rem)));
+}
+
 footer {
   padding: 1rem;
   color: var(--muted);

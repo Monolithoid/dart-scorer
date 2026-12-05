@@ -85,7 +85,13 @@ let cameraOn = false;
 let frameReady = false;
 // `var`: drawView reads them while they are being created.
 var opinion: LlmReading | undefined;
-var game: GamePanel | undefined = gamePanel(viewCanvas, loupeCanvas, drawView, shoot);
+var game: GamePanel | undefined = gamePanel(
+  viewCanvas,
+  loupeCanvas,
+  drawView,
+  shoot,
+  () => frameReady && map !== null,
+);
 
 /** What was seen on the board no longer fits the view. */
 function viewChanged(): void {
