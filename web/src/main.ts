@@ -5,7 +5,7 @@ import { drawBoard } from "./drawn-board";
 import { gamePanel, type GamePanel } from "./games/panel";
 import { drawGrid, drawHandles } from "./grid";
 import { applyHomography, type Point } from "./homography";
-import { LiveCheck, type LiveState } from "./live-check";
+import { LiveCheck, locate, locateAt, type LiveState } from "./live-check";
 import { canvasPoint, showLoupe } from "./loupe";
 import { realign, rimOf, type Realignment } from "./realign";
 import { rectify, samplingMap } from "./rectify";
@@ -20,12 +20,14 @@ import { viewpointOf, type Viewpoint } from "./viewpoint";
 const REFRESH_MS = 100;
 /** Pause between two live checks of the calibration. */
 const LIVE_MS = 700;
+/** Longer while the board is lost: those searches freeze a phone for a while. */
+const LOST_MS = 2000;
 const LIVE_MESSAGES: Record<LiveState, string> = {
   ok: "OK: the calibration fits the board.",
   checking: "Checking the calibration…",
   moved: "The camera moved: calibration realigned.",
   poor: "Not OK: the outline does not fit well. Drag its yellow points, or calibrate again.",
-  lost: "Not OK: put the board back on the outline, or calibrate again.",
+  lost: "Not OK: board lost. Tap its bull on the camera image, or go back to where you calibrated.",
 };
 /** Distance within which a press grabs a calibration point, in screen pixels. */
 const GRAB_PX = 32;
@@ -294,6 +296,7 @@ function finishCalibration(): void {
     width: cameraCanvas.width,
     height: cameraCanvas.height,
     clicks: clicks!,
+    home: clicks!,
     rim: rimOf(still!, clicks!) ?? undefined,
   };
   saveCalibration(calibration);
@@ -323,7 +326,9 @@ function finishAdjusting(): void {
   // The former numbers still serve if they are now partly out of view.
   const rim = rimOf(currentFrame(), moved) ?? calibration!.rim;
   beforeRealign = null;
-  calibration = { ...calibration!, clicks: moved, rim };
+  // Adjusted where it was made, not after the camera has been moved.
+  const atHome = JSON.stringify(calibration!.clicks) === JSON.stringify(calibration!.home);
+  calibration = { ...calibration!, clicks: moved, rim, ...(atHome ? { home: moved } : {}) };
   saveCalibration(calibration);
   viewChanged();
   updateControls();
@@ -375,9 +380,7 @@ function liveChecking(): boolean {
 /** Follows small moves of the camera, and says whether the calibration fits. */
 function checkLive(): void {
   const frame = currentFrame();
-  const { clicks: current, rim } = calibration!;
-  // The camera has usually not moved: the wide search only when needed.
-  const found = realign(frame, current, rim!, false) ?? realign(frame, current, rim!);
+  const found = locate(frame, calibration!, calibration!.rim!);
   const state = liveCheck.see(found);
   if (state === "moved") {
     // Undoing goes back to before the first of a run of live moves.
@@ -387,9 +390,24 @@ function checkLive(): void {
   liveState = state;
 }
 
+/** Looks for the board where the player says its bull is. */
+function pointAtBoard(bull: Point): void {
+  const frame = currentFrame();
+  const found = locateAt(frame, calibration!, calibration!.rim!, bull);
+  if (!found) {
+    statusLine.textContent = "No board found there: tap the centre of the bull, or calibrate again.";
+    return;
+  }
+  beforeRealign ??= calibration;
+  applyRealignment(frame, found);
+  statusLine.textContent = "Board found where you tapped.";
+}
+
 /** Draws on the camera image where the calibration expects the board. */
 function drawOutline(): void {
-  const boardToCamera = calibrate(calibration!.clicks);
+  // Lost: where to put the board back is where it was calibrated.
+  const { clicks: last, home } = calibration!;
+  const boardToCamera = calibrate(liveState === "lost" ? (home ?? last) : last);
   drawGrid(
     cameraContext,
     (point) => applyHomography(boardToCamera, viewToBoard(point)),
@@ -514,7 +532,7 @@ function refresh(): void {
     if (liveChecking() && performance.now() >= nextLiveCheck) {
       checkLive();
       // Counted from the end of the check, which is slow on a small device.
-      nextLiveCheck = performance.now() + LIVE_MS;
+      nextLiveCheck = performance.now() + (liveState === "lost" ? LOST_MS : LIVE_MS);
     }
     // After the frame has been read, so that nothing reads the outline.
     if (liveChecking()) {
@@ -608,8 +626,9 @@ cameraCanvas.addEventListener("pointermove", aimAtFrame);
 cameraCanvas.addEventListener("pointerleave", () => (loupeCanvas.hidden = true));
 // On release, so that a finger can be slid onto the target using the loupe.
 cameraCanvas.addEventListener("pointerup", (event) => {
-  if (!clicks || event.button !== 0) return;
-  addPoint(canvasPoint(cameraCanvas, event));
+  if (event.button !== 0) return;
+  if (clicks) addPoint(canvasPoint(cameraCanvas, event));
+  else if (liveChecking()) pointAtBoard(canvasPoint(cameraCanvas, event));
 });
 // Fired when the frames change size, for example when a phone is turned.
 video.addEventListener("resize", () => {

@@ -15,6 +15,11 @@ export interface SavedCalibration {
   height: number;
   clicks: Point[];
   /**
+   * The clicks where the player calibrated: a board lost while moving the camera
+   * is looked for there too.
+   */
+  home?: Point[];
+  /**
    * The number ring as seen at calibration, to realign it later. Absent from a
    * calibration made before realignment existed.
    */
@@ -40,10 +45,17 @@ export function loadCalibration(
     const matches =
       saved?.camera === camera && saved.width === width && saved.height === height;
     if (!matches || !Array.isArray(saved.clicks)) return null;
-    const { clicks, rim } = saved;
+    const { clicks, home, rim } = saved;
     const usable =
       Array.isArray(rim) && rim.length === RIM_LENGTH && rim.every((v) => Number.isFinite(v));
-    return { camera, width, height, clicks, ...(usable ? { rim } : {}) };
+    return {
+      camera,
+      width,
+      height,
+      clicks,
+      ...(Array.isArray(home) && home.length === clicks.length ? { home } : {}),
+      ...(usable ? { rim } : {}),
+    };
   } catch {
     return null;
   }

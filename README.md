@@ -28,8 +28,10 @@ calibration made before this feature. Tried on a few images and on simulated mov
 
 With **Live check** on, the **Camera** tab does this continuously: the outline of
 the board is drawn on the camera image, and turns green with an **OK** once it has
-fitted for a few checks in a row. After picking up a phone, put it back so that
-the board is on the outline, about where it was. **Undo realign** also turns the
+fitted for a few checks in a row. Move the camera slowly and the outline follows,
+as far as small successive realignments can. If the board is lost, tap its bull on
+the camera image, or go back to where you calibrated, with the board on the
+outline. A tap helps only if the board still looks about the same size and angle. **Undo realign** also turns the
 live check off. It does not run during the game on the other tabs.
 
 Auto detection takes the end of a dart towards the point under the camera for its

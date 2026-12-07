@@ -1,6 +1,9 @@
 /** What the successive realignments of a live camera say about the calibration. */
 
-import { MIN_FIT, type Realignment } from "./realign";
+import { calibrate } from "./calibration";
+import { applyHomography, type Point } from "./homography";
+import { MIN_FIT, realign, type Realignment } from "./realign";
+import type { Pixels } from "./rectify";
 
 /** Successive checks that must agree before the calibration is said to be good. */
 const CHECKS = 3;
@@ -17,6 +20,44 @@ export type LiveState =
   | "poor"
   /** The board is not where the calibration expects it. */
   | "lost";
+
+/**
+ * The board in a live image: where it was last, else where the player
+ * calibrated. Found back there, the calibration is always to be replaced.
+ */
+export function locate(
+  frame: Pixels,
+  { clicks, home }: { clicks: readonly Point[]; home?: readonly Point[] },
+  rim: readonly number[],
+): Realignment | null {
+  // The camera has usually not moved: the wide searches only when needed.
+  const near = realign(frame, clicks, rim, false) ?? realign(frame, clicks, rim);
+  if (near || !home) return near;
+  const back = realign(frame, home, rim);
+  return back && { ...back, better: true };
+}
+
+/**
+ * The board whose bull the player says is at `bull`, in camera pixels: its size
+ * and slant are taken from where it was last, else from where it was calibrated.
+ */
+export function locateAt(
+  frame: Pixels,
+  { clicks, home }: { clicks: readonly Point[]; home?: readonly Point[] },
+  rim: readonly number[],
+  bull: Point,
+): Realignment | null {
+  for (const shape of home ? [clicks, home] : [clicks]) {
+    const centre = applyHomography(calibrate(shape), { x: 0, y: 0 });
+    const moved = shape.map(({ x, y }) => ({
+      x: x + bull.x - centre.x,
+      y: y + bull.y - centre.y,
+    }));
+    const found = realign(frame, moved, rim);
+    if (found) return { ...found, better: true };
+  }
+  return null;
+}
 
 export class LiveCheck {
   private fitting = 0;

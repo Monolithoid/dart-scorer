@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RADIUS, SECTOR_DEGREES } from "./board";
 import { calibrate, LANDMARKS } from "./calibration";
+import { locate, locateAt } from "./live-check";
 import { applyHomography, homographyFrom, type Point } from "./homography";
 import { realign, rimOf } from "./realign";
 
@@ -100,6 +101,24 @@ describe("realign", () => {
 
   it("does not find a large move without searching", () => {
     expect(realign(frame, disturbed(30, 30, -9), rim, false)).toBeNull();
+  });
+
+  it("finds a lost board again where it was calibrated", () => {
+    const lost = disturbed(0, 0, 90);
+
+    expect(locate(frame, { clicks: lost }, rim)).toBeNull();
+    const found = locate(frame, { clicks: lost, home: CLICKS }, rim)!;
+    expect(distance(found.clicks, CLICKS)).toBeLessThan(1.5);
+    expect(found.better).toBe(true);
+  });
+
+  it("finds a board far from its last place once its bull is pointed at", () => {
+    const far = CLICKS.map(({ x, y }) => ({ x: x + 150, y: y - 80 }));
+    const bull = applyHomography(calibrate(CLICKS), { x: 0, y: 0 });
+
+    expect(locate(frame, { clicks: far }, rim)).toBeNull();
+    const found = locateAt(frame, { clicks: far }, rim, { x: bull.x + 6, y: bull.y - 4 })!;
+    expect(distance(found.clicks, CLICKS)).toBeLessThan(1.5);
   });
 
   // The sectors look the same every two: only the marks around tell.
