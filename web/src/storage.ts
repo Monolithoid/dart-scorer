@@ -14,19 +14,11 @@ export interface SavedCalibration {
   width: number;
   height: number;
   clicks: Point[];
-  /** Darts clicked on to show how they lean in this camera's image. */
-  darts: DartClick[];
   /**
    * The number ring as seen at calibration, to realign it later. Absent from a
    * calibration made before realignment existed.
    */
   rim?: number[];
-}
-
-/** The two ends of a planted dart, in camera pixels. */
-export interface DartClick {
-  tip: Point;
-  tail: Point;
 }
 
 export function saveCalibration(calibration: SavedCalibration): void {
@@ -48,10 +40,10 @@ export function loadCalibration(
     const matches =
       saved?.camera === camera && saved.width === width && saved.height === height;
     if (!matches || !Array.isArray(saved.clicks)) return null;
-    const { rim, darts, ...rest } = saved;
+    const { clicks, rim } = saved;
     const usable =
       Array.isArray(rim) && rim.length === RIM_LENGTH && rim.every((v) => Number.isFinite(v));
-    return { ...rest, darts: Array.isArray(darts) ? darts : [], ...(usable ? { rim } : {}) };
+    return { camera, width, height, clicks, ...(usable ? { rim } : {}) };
   } catch {
     return null;
   }

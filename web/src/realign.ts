@@ -10,7 +10,6 @@ import { RADIUS, SECTOR_DEGREES, SECTORS } from "./board";
 import { calibrate, LANDMARKS } from "./calibration";
 import {
   applyHomography,
-  homographyFrom,
   solve,
   type Homography,
   type Point,
@@ -50,7 +49,7 @@ const MIN_EDGE = 10;
 const FIT_MM = 1.5;
 /** Below these, the result is not trusted. */
 const MIN_MATCH = 0.6;
-const MIN_FIT = 0.6;
+export const MIN_FIT = 0.6;
 const MIN_LIKENESS = 0.45;
 /** Gain of fit above which the new calibration is clearly better. */
 const MIN_GAIN = 0.15;
@@ -370,16 +369,18 @@ function shift(from: readonly Point[], to: readonly Point[]): number {
 /**
  * The calibration of `clicks` fitted to the board seen in `frame`; null if the
  * board cannot be found near its last place. `rim` is the number ring as it was
- * when the calibration was made (see `rimOf`).
+ * when the calibration was made (see `rimOf`). Without `search`, only a board
+ * within a few millimetres of its last place is found, many times faster.
  */
 export function realign(
   frame: Pixels,
   clicks: readonly Point[],
   rim: readonly number[],
+  search = true,
 ): Realignment | null {
   const initial = calibrate(clicks);
   try {
-    let current = roughly(frame, initial);
+    let current = search ? roughly(frame, initial) : initial;
     for (const reach of SEARCHES_MM) {
       current = compose(current, distortion(offsets(frame, current, reach)));
     }
@@ -406,14 +407,4 @@ export function realign(
     if (error instanceof RangeError) return null;
     throw error;
   }
-}
-
-/**
- * Where camera points of the board plane are once the calibration has moved from
- * the clicks `from` to the clicks `to`. Only approximate for a point off that
- * plane, such as the back of a dart, if the camera has changed place.
- */
-export function carried(from: readonly Point[], to: readonly Point[]): (point: Point) => Point {
-  const move = homographyFrom(from, to);
-  return (point) => applyHomography(move, point);
 }

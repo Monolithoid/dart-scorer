@@ -4,22 +4,11 @@
  */
 
 import { LANDMARKS } from "./calibration";
-import { applyHomography, homographyFrom, type Point } from "./homography";
-import type { DartClick, SavedCalibration } from "./storage";
-import { boardToView, VIEW_SIZE, VIEW_SPAN_MM } from "./view";
+import type { SavedCalibration } from "./storage";
+import { VIEW_SIZE, VIEW_SPAN_MM } from "./view";
 
 /** Change it whenever the content of a capture changes meaning. */
-export const CAPTURE_VERSION = 1;
-
-/** The clicked darts moved from camera pixels to view pixels. */
-export function dartsInView({ clicks, darts }: SavedCalibration): DartClick[] {
-  const cameraToBoard = homographyFrom(
-    clicks,
-    LANDMARKS.map((l) => l.board),
-  );
-  const toView = (point: Point) => boardToView(applyHomography(cameraToBoard, point));
-  return darts.map(({ tip, tail }) => ({ tip: toView(tip), tail: toView(tail) }));
-}
+export const CAPTURE_VERSION = 2;
 
 export function captureRecord(
   time: Date,
@@ -35,7 +24,6 @@ export function captureRecord(
     view: { size: VIEW_SIZE, spanMm: VIEW_SPAN_MM },
     landmarks: LANDMARKS,
     calibration,
-    dartsInView: dartsInView(calibration),
     /** PNG data URLs. */
     images,
   };

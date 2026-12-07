@@ -5,7 +5,7 @@
 
 import type { Dart } from "./games/match";
 import type { Point } from "./homography";
-import type { DartClick, SavedCalibration } from "./storage";
+import type { SavedCalibration } from "./storage";
 import { VIEW_SIZE, VIEW_SPAN_MM } from "./view";
 
 /**
@@ -28,7 +28,6 @@ export interface Shot {
   calibration: SavedCalibration;
   /** From board millimetres to camera pixels. */
   boardToCamera: number[];
-  dartsInView: DartClick[];
   /** State of the auto detection; "off" without it. */
   detection?: string;
 }

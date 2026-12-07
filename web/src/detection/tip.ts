@@ -1,18 +1,18 @@
 /** Which end of the shape of a dart is its tip. */
 
 import type { Point } from "../homography";
+import type { Viewpoint } from "../viewpoint";
 import { GREY_SIZE, SCALE } from "./image";
-
-/** A planted dart clicked during calibration, in view pixels. */
-export interface Lean {
-  tip: Point;
-  tail: Point;
-}
 
 /** Part of the length of a shape taken as one of its ends. */
 const END = 0.25;
 /** Below this cosine, a known direction says nothing about the two ends. */
 const MIN_ALIGNMENT = 0.35;
+/**
+ * Tangent of the viewing angle (about 19°) below which a place is seen too
+ * front-on: the way the dart is planted then counts more than the view.
+ */
+const MIN_SLANT = 0.35;
 /** Half width, in mm, of the strip searched beyond the tip for faint parts. */
 const STRIP = 5;
 /** Longest interruption, in mm, between faint parts of a dart. */
@@ -24,14 +24,15 @@ const MIN_CLUSTER = 4;
 
 /**
  * Tip of a dart in view pixels, from the grey pixels of its shape. It is an end
- * of the long axis of the shape. A dart leans away from its tip in a direction
- * that depends on where the camera is: the nearest calibration dart gives it.
- * Without one, the tip is the thinner end, the flight being wide. That end is
- * then followed further through the `faint` changes in line with it.
+ * of the long axis of the shape. In the view, a dart standing out of the board
+ * seems to lean away from the point under the camera, so the tip is the end
+ * towards that point. If the view does not tell, the tip is the thinner end, the
+ * flight being wide. That end is then followed further through the `faint`
+ * changes in line with it.
  */
 export function findTip(
   shape: readonly number[],
-  leans: readonly Lean[],
+  viewpoint: Viewpoint | null,
   faint?: Uint8Array,
 ): Point {
   const points = shape.map((i) => ({
@@ -68,13 +69,14 @@ export function findTip(
   };
 
   let tipIsLow = width(low, low + END * length) <= width(high - END * length, high);
-  const lean = nearest(leans, { x: mean.x * SCALE, y: mean.y * SCALE });
-  if (lean) {
-    const x = lean.tail.x - lean.tip.x;
-    const y = lean.tail.y - lean.tip.y;
-    const alignment = (x * axis.x + y * axis.y) / (Math.hypot(x, y) || 1);
-    // The dart goes from its tip in the direction of the lean.
-    if (Math.abs(alignment) >= MIN_ALIGNMENT) tipIsLow = alignment > 0;
+  if (viewpoint) {
+    const x = mean.x * SCALE - viewpoint.x;
+    const y = mean.y * SCALE - viewpoint.y;
+    const distance = Math.hypot(x, y);
+    const alignment = (x * axis.x + y * axis.y) / (distance || 1);
+    if (distance >= MIN_SLANT * viewpoint.height && Math.abs(alignment) >= MIN_ALIGNMENT) {
+      tipIsLow = alignment > 0;
+    }
   }
 
   // The middle of the last 2 mm of that end, steadier than a single pixel.
@@ -113,9 +115,4 @@ function follow(faint: Uint8Array, mean: Point, tip: Point): Point {
 function average(points: readonly Point[]): Point {
   const sum = points.reduce((s, p) => ({ x: s.x + p.x, y: s.y + p.y }), { x: 0, y: 0 });
   return { x: sum.x / points.length, y: sum.y / points.length };
-}
-
-function nearest(leans: readonly Lean[], point: Point): Lean | undefined {
-  const distance = ({ tip }: Lean) => Math.hypot(tip.x - point.x, tip.y - point.y);
-  return [...leans].sort((a, b) => distance(a) - distance(b))[0];
 }

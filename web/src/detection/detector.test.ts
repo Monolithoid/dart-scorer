@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Point } from "../homography";
 import { Detector, type Detection } from "./detector";
 import { GREY_SIZE, toGrey, type Grey } from "./image";
-import { findTip, type Lean } from "./tip";
+import { findTip } from "./tip";
 
 /** A board of two greys, the same at each call. */
 function board(light = 0): Grey {
@@ -31,9 +31,9 @@ function withDart(image: Grey, tip: Point, tail: Point): Grey {
 }
 
 /** Shows an image long enough for it to be looked at. */
-function show(detector: Detector, image: Grey, leans: Lean[] = []): Detection | null {
+function show(detector: Detector, image: Grey): Detection | null {
   let found: Detection | null = null;
-  for (let i = 0; i < 8; i++) found = detector.see(image, leans) ?? found;
+  for (let i = 0; i < 8; i++) found = detector.see(image, null) ?? found;
   return found;
 }
 
@@ -98,7 +98,7 @@ describe("Detector", () => {
   it("waits for the image to be still", () => {
     const detector = started();
     for (let i = 0; i < 10; i++) {
-      expect(detector.see(i % 2 ? one : empty, [])).toBeNull();
+      expect(detector.see(i % 2 ? one : empty, null)).toBeNull();
     }
   });
 
@@ -163,14 +163,16 @@ describe("findTip", () => {
   for (let y = 200; y < 204; y++) {
     for (let x = 100; x < 180; x++) bar.push(y * GREY_SIZE + x);
   }
-  const lean = (dx: number): Lean => ({
-    tip: { x: 200, y: 400 },
-    tail: { x: 200 + dx, y: 400 },
+  /** A camera over the middle of the bar's height, `height` from the board. */
+  const from = (x: number, height = 400) => ({ x, y: 404, height });
+
+  it("takes the end towards the camera", () => {
+    expectNear(half(findTip(bar, from(0))), { x: 101, y: 202 });
+    expectNear(half(findTip(bar, from(800))), { x: 179, y: 202 });
   });
 
-  it("follows the calibration dart", () => {
-    expectNear(half(findTip(bar, [lean(50)])), { x: 101, y: 202 });
-    expectNear(half(findTip(bar, [lean(-50)])), { x: 179, y: 202 });
+  it("ignores a camera seeing the dart front-on", () => {
+    expect(findTip(bar, from(800, 4000))).toEqual(findTip(bar, null));
   });
 
   function half({ x, y }: Point): Point {

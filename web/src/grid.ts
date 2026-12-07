@@ -1,4 +1,4 @@
-/** Outline of the board drawn over the rectified view, to check the calibration. */
+/** Outline of the board drawn over an image of it, to check the calibration. */
 
 import { RADIUS, SECTOR_DEGREES, SECTORS } from "./board";
 import type { Point } from "./homography";
@@ -10,10 +10,13 @@ const RING_STEPS = 180;
 /**
  * @param project moves each point of the outline, in view pixels; straight lines
  *   must stay straight.
+ * @param size of the strokes and numbers, 1 suiting the rectified view.
  */
 export function drawGrid(
   context: CanvasRenderingContext2D,
   project: (point: Point) => Point = (point) => point,
+  colour = "#00e5ff",
+  size = 1,
 ): void {
   const at = (radius: number, degrees: number) => {
     const radians = (degrees * Math.PI) / 180;
@@ -23,8 +26,8 @@ export function drawGrid(
   };
 
   context.save();
-  context.strokeStyle = "#00e5ff";
-  context.lineWidth = 1;
+  context.strokeStyle = colour;
+  context.lineWidth = size;
   for (const radius of Object.values(RADIUS)) {
     context.beginPath();
     for (let step = 0; step <= RING_STEPS; step++) {
@@ -34,8 +37,8 @@ export function drawGrid(
     context.stroke();
   }
 
-  context.fillStyle = "#00e5ff";
-  context.font = "bold 20px sans-serif";
+  context.fillStyle = colour;
+  context.font = `bold ${20 * size}px sans-serif`;
   context.textAlign = "center";
   context.textBaseline = "middle";
   SECTORS.forEach((sector, index) => {
@@ -65,26 +68,6 @@ export function drawHandles(
     context.beginPath();
     context.arc(x, y, 12, 0, 2 * Math.PI);
     context.stroke();
-  }
-  context.restore();
-}
-
-/** The clicked darts, in view pixels: a line from each tip (dot) to its back. */
-export function drawDarts(
-  context: CanvasRenderingContext2D,
-  darts: readonly { tip: Point; tail: Point }[],
-): void {
-  context.save();
-  context.strokeStyle = context.fillStyle = "#ff2d95";
-  context.lineWidth = 2;
-  for (const { tip, tail } of darts) {
-    context.beginPath();
-    context.moveTo(tip.x, tip.y);
-    context.lineTo(tail.x, tail.y);
-    context.stroke();
-    context.beginPath();
-    context.arc(tip.x, tip.y, 4, 0, 2 * Math.PI);
-    context.fill();
   }
   context.restore();
 }

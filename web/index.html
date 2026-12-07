@@ -43,8 +43,7 @@
             <button id="undo-realign" type="button" disabled>Undo realign</button>
             <button id="undo" type="button" disabled>Undo point</button>
             <button id="cancel" type="button" disabled>Cancel</button>
-            <button id="add-dart" type="button" disabled>Add dart direction</button>
-            <button id="clear-darts" type="button" disabled>Clear darts</button>
+            <label class="check"><input id="live" type="checkbox" checked /> Live check</label>
           </fieldset>
           <fieldset class="controls">
             <legend>Capture</legend>
@@ -53,6 +52,7 @@
           </fieldset>
         </div>
         <p id="status" class="banner" role="status">Start the camera, then calibrate it.</p>
+        <p id="live-state" class="banner" role="status" hidden></p>
         <div class="images">
           <p id="camera-off" class="card empty">The camera is off.</p>
           <canvas id="frame" width="640" height="360" aria-label="Camera image" hidden></canvas>
