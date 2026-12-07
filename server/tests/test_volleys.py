@@ -13,9 +13,8 @@ def shot(image: str = JPEG) -> dict:
         "time": "2026-12-05T10:00:00Z",
         "camera": image,
         "view": image,
-        "calibration": {"clicks": [], "darts": []},
+        "calibration": {"clicks": []},
         "boardToCamera": [1, 0, 0, 0, 1, 0, 0, 0, 1],
-        "dartsInView": [],
         "detection": "off",
     }
 

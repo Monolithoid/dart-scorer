@@ -5,7 +5,8 @@
 
 import type { Point } from "../homography";
 import { change, FAINT_THRESHOLD, largestShape, WATCHED_AREA, type Grey } from "./image";
-import { findTip, type Lean } from "./tip";
+import type { Viewpoint } from "../viewpoint";
+import { findTip } from "./tip";
 
 /** Successive images without movement before the board is looked at. */
 const STILL_IMAGES = 5;
@@ -97,7 +98,7 @@ export class Detector {
   }
 
   /** @returns what this image reveals, if anything. */
-  see(image: Grey, leans: readonly Lean[]): Detection | null {
+  see(image: Grey, viewpoint: Viewpoint | null): Detection | null {
     if (this.state === "unset") return null;
     const moved = !this.previous || change(this.previous, image).area > MOVEMENT;
     this.previous = image;
@@ -158,6 +159,6 @@ export class Detector {
     if (restored > REMOVAL_SHARE * shape.length) return null;
     this.occupied = true;
     const faint = change(before, image, FAINT_THRESHOLD).mask;
-    return { type: "dart", tip: findTip(shape, leans, faint) };
+    return { type: "dart", tip: findTip(shape, viewpoint, faint) };
   }
 }

@@ -26,6 +26,18 @@ sectors: calibrate with them in view and the darts out. **Undo realign** brings
 back the calibration replaced last. A large move needs new clicks, as does a
 calibration made before this feature. Tried on a few images and on simulated moves only.
 
+With **Live check** on, the **Camera** tab does this continuously: the outline of
+the board is drawn on the camera image, and turns green with an **OK** once it has
+fitted for a few checks in a row. Move the camera slowly and the outline follows,
+as far as small successive realignments can. If the board is lost, tap its bull on
+the camera image, or go back to where you calibrated, with the board on the
+outline. A tap helps only if the board still looks about the same size and angle. **Undo realign** also turns the
+live check off. It does not run during the game on the other tabs.
+
+Auto detection takes the end of a dart towards the point under the camera for its
+tip; the calibration says where that is. Seen nearly front-on, it takes the
+thinner end instead: put the camera a little to the side.
+
 **Capture** downloads one JSON file with the full camera image, the rectified
 view and the calibration. These files may show the room: keep them out of the
 repository.
@@ -38,7 +50,7 @@ test data; nothing is kept for the other accounts. **Record volleys** in the
 is validated with a calibrated camera: the darts and who put each one there (hand,
 auto detection or LLM), what was proposed, the LLM answer, and, when the last dart
 was entered and at validation, the full camera image, the rectified view and the
-calibration with its correction and dart directions; also the images taken when
+calibration with its correction; also the images taken when
 the LLM was asked. These images may show the room. A dart of origin `llm-zone`
 is in the middle of the zone the LLM read, not at its tip. A volley marked
 `closed` (bust, win) may show more darts than it lists. Nothing checks that the

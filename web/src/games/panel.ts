@@ -4,7 +4,6 @@ import { canvasPoint, showLoupe } from "../loupe";
 import type { Pixels } from "../rectify";
 import { Detector, type DetectorState } from "../detection/detector";
 import { toGrey } from "../detection/image";
-import type { Lean } from "../detection/tip";
 import type { Point } from "../homography";
 import { cue } from "../guide";
 import { guideScreen } from "../guide-screen";
@@ -13,6 +12,7 @@ import { Recorder, type Origin, type Shot, type Signal } from "../recorder";
 import { recorderOptions } from "../record-options";
 import { showTab } from "../tabs";
 import { boardToView, viewToBoard } from "../view";
+import type { Viewpoint } from "../viewpoint";
 import {
   addDart,
   canAddDart,
@@ -48,7 +48,7 @@ export interface GamePanel {
   /** Draws the darts of the current volley over the board view. */
   draw(context: CanvasRenderingContext2D): void;
   /** Looks for darts in a new rectified image of the camera. */
-  watch(view: Pixels, leans: readonly Lean[]): void;
+  watch(view: Pixels, viewpoint: Viewpoint | null): void;
   /** To call when the camera or its calibration changes. */
   restartDetection(): void;
   /**
@@ -654,10 +654,10 @@ export function gamePanel(
     onDetected(read) {
       reader = read;
     },
-    watch(image, leans) {
+    watch(image, viewpoint) {
       // While a dart is placed by hand, detection waits: nothing gets lost.
       if (!saved || !autoDetect.checked || aiming) return;
-      const found = detector.see(toGrey(image), leans);
+      const found = detector.see(toGrey(image), viewpoint);
       detectionLine.textContent = DETECTION_MESSAGES[detector.state];
       if (detector.state === "moving" && !detector.accepting) moved = true;
       if (found?.type === "cleared") moved = false;

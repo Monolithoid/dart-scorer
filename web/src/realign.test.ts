@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { RADIUS, SECTOR_DEGREES } from "./board";
 import { calibrate, LANDMARKS } from "./calibration";
+import { locate, locateAt } from "./live-check";
 import { applyHomography, homographyFrom, type Point } from "./homography";
-import { carried, realign, rimOf } from "./realign";
+import { realign, rimOf } from "./realign";
 
 const SIZE = 600;
 /** The view of the camera that took the test image, slightly from the side. */
@@ -92,6 +93,34 @@ describe("realign", () => {
     expect(found.shiftMm).toBeLessThan(1.5);
   });
 
+  it("follows a very small move without searching", () => {
+    const found = realign(frame, disturbed(3, -2, 0), rim, false)!;
+
+    expect(distance(found.clicks, CLICKS)).toBeLessThan(1.5);
+  });
+
+  it("does not find a large move without searching", () => {
+    expect(realign(frame, disturbed(30, 30, -9), rim, false)).toBeNull();
+  });
+
+  it("finds a lost board again where it was calibrated", () => {
+    const lost = disturbed(0, 0, 90);
+
+    expect(locate(frame, { clicks: lost }, rim)).toBeNull();
+    const found = locate(frame, { clicks: lost, home: CLICKS }, rim)!;
+    expect(distance(found.clicks, CLICKS)).toBeLessThan(1.5);
+    expect(found.better).toBe(true);
+  });
+
+  it("finds a board far from its last place once its bull is pointed at", () => {
+    const far = CLICKS.map(({ x, y }) => ({ x: x + 150, y: y - 80 }));
+    const bull = applyHomography(calibrate(CLICKS), { x: 0, y: 0 });
+
+    expect(locate(frame, { clicks: far }, rim)).toBeNull();
+    const found = locateAt(frame, { clicks: far }, rim, { x: bull.x + 6, y: bull.y - 4 })!;
+    expect(distance(found.clicks, CLICKS)).toBeLessThan(1.5);
+  });
+
   // The sectors look the same every two: only the marks around tell.
   it.each([36, 90, 180])("refuses a board turned by %d°", (degrees) => {
     expect(realign(frame, disturbed(0, 0, degrees), rim)).toBeNull();
@@ -109,18 +138,5 @@ describe("rimOf", () => {
     const frame = { data: new Uint8ClampedArray(100 * 100 * 4), width: 100, height: 100 };
 
     expect(rimOf(frame, CLICKS)).toBeNull();
-  });
-});
-
-describe("carried", () => {
-  it("moves a point of the board with the calibration", () => {
-    const moved = disturbed(10, 0, 3);
-    const point = applyHomography(calibrate(CLICKS), { x: 20, y: 30 });
-
-    const result = carried(CLICKS, moved)(point);
-
-    const expected = applyHomography(calibrate(moved), { x: 20, y: 30 });
-    expect(result.x).toBeCloseTo(expected.x, 6);
-    expect(result.y).toBeCloseTo(expected.y, 6);
   });
 });

@@ -1,22 +1,34 @@
 import { HANDLES, moveLandmark, outlineProjection } from "./adjust";
 import { calibrate, LANDMARKS } from "./calibration";
-import { captureFileName, captureRecord, dartsInView } from "./capture";
+import { captureFileName, captureRecord } from "./capture";
 import { drawBoard } from "./drawn-board";
 import { gamePanel, type GamePanel } from "./games/panel";
-import { drawDarts, drawGrid, drawHandles } from "./grid";
-import type { Point } from "./homography";
+import { drawGrid, drawHandles } from "./grid";
+import { applyHomography, type Point } from "./homography";
+import { LiveCheck, locate, locateAt, type LiveState } from "./live-check";
 import { canvasPoint, showLoupe } from "./loupe";
-import { carried, realign, rimOf } from "./realign";
+import { realign, rimOf, type Realignment } from "./realign";
 import { rectify, samplingMap } from "./rectify";
 import { llmReading, type LlmReading } from "./llm-reading";
 import type { Shot } from "./recorder";
 import { loadCalibration, saveCalibration, type SavedCalibration } from "./storage";
 import { startTabs, type Tab } from "./tabs";
-import { VIEW_SIZE } from "./view";
+import { VIEW_SIZE, viewToBoard } from "./view";
+import { viewpointOf, type Viewpoint } from "./viewpoint";
 
 /** Delay between two refreshes of the rectified view. */
 const REFRESH_MS = 100;
-const MAX_DARTS = 3;
+/** Pause between two live checks of the calibration. */
+const LIVE_MS = 700;
+/** Longer while the board is lost: those searches freeze a phone for a while. */
+const LOST_MS = 2000;
+const LIVE_MESSAGES: Record<LiveState, string> = {
+  ok: "OK: the calibration fits the board.",
+  checking: "Checking the calibration…",
+  moved: "The camera moved: calibration realigned.",
+  poor: "Not OK: the outline does not fit well. Drag its yellow points, or calibrate again.",
+  lost: "Not OK: board lost. Tap its bull on the camera image, or go back to where you calibrated.",
+};
 /** Distance within which a press grabs a calibration point, in screen pixels. */
 const GRAB_PX = 32;
 
@@ -31,10 +43,11 @@ const realignButton = element<HTMLButtonElement>("#realign");
 const undoRealignButton = element<HTMLButtonElement>("#undo-realign");
 const undoButton = element<HTMLButtonElement>("#undo");
 const cancelButton = element<HTMLButtonElement>("#cancel");
-const addDartButton = element<HTMLButtonElement>("#add-dart");
-const clearDartsButton = element<HTMLButtonElement>("#clear-darts");
 const captureButton = element<HTMLButtonElement>("#capture");
 const noteInput = element<HTMLInputElement>("#note");
+const liveBox = element<HTMLInputElement>("#live");
+const liveLine = element<HTMLParagraphElement>("#live-state");
+const cameraSection = element<HTMLElement>("#tab-camera");
 const cameraSelect = element<HTMLSelectElement>("#camera");
 const cameraCanvas = element<HTMLCanvasElement>("#frame");
 const viewCanvas = element<HTMLCanvasElement>("#view");
@@ -56,8 +69,6 @@ video.playsInline = true;
 
 /** Points clicked so far on the still frame; null when not picking points. */
 let clicks: Point[] | null = null;
-/** What the points being clicked are for. */
-let picking: "board" | "dart" = "board";
 /** Still frame being clicked on. */
 let still: ImageData | null = null;
 /**
@@ -74,6 +85,12 @@ let adjusting: {
 /** Current calibration, and the sampling map computed from it. */
 let calibration: SavedCalibration | null = null;
 let map: Float32Array | null = null;
+/** Where the camera is according to the calibration, for dart detection. */
+let viewpoint: Viewpoint | null = null;
+const liveCheck = new LiveCheck();
+/** What the last live check found; null before the first one. */
+let liveState: LiveState | null = null;
+let nextLiveCheck = 0;
 /** The calibration the last realignment replaced, until it can no longer apply. */
 let beforeRealign: SavedCalibration | null = null;
 const viewPixels = viewContext.createImageData(VIEW_SIZE, VIEW_SIZE);
@@ -96,6 +113,11 @@ var game: GamePanel | undefined = gamePanel(
 
 /** What was seen on the board no longer fits the view. */
 function viewChanged(): void {
+  viewpoint = calibration
+    ? viewpointOf(calibrate(calibration.clicks), calibration.width, calibration.height)
+    : null;
+  liveCheck.reset();
+  liveState = null;
   game?.restartDetection();
   opinion?.clear();
 }
@@ -204,8 +226,6 @@ function updateControls(): void {
   calibrateButton.disabled = !frameReady;
   undoButton.disabled = !clicks?.length;
   cancelButton.disabled = !picked;
-  addDartButton.disabled = !ready || calibration!.darts.length >= MAX_DARTS;
-  clearDartsButton.disabled = !ready || calibration!.darts.length === 0;
   captureButton.disabled = !ready;
   realignButton.disabled = !ready;
   undoRealignButton.disabled = !ready || beforeRealign === null;
@@ -230,10 +250,9 @@ function currentFrame(): ImageData {
 }
 
 /** Freezes the current frame to click points on it. */
-function startPicking(what: "board" | "dart"): void {
+function startPicking(): void {
   still = currentFrame();
   adjusting = null;
-  picking = what;
   clicks = [];
   showPickingStep();
   // The instructions and the whole frame on screen, ready to be clicked.
@@ -241,13 +260,9 @@ function startPicking(what: "board" | "dart"): void {
   statusLine.scrollIntoView();
 }
 
-function pointsNeeded(): number {
-  return picking === "board" ? LANDMARKS.length : 2;
-}
-
 function showPickingStep(): void {
   cameraContext.putImageData(still!, 0, 0);
-  cameraContext.fillStyle = picking === "board" ? "#00e5ff" : "#ff2d95";
+  cameraContext.fillStyle = "#00e5ff";
   for (const { x, y } of clicks!) {
     cameraContext.beginPath();
     cameraContext.arc(x, y, cameraCanvas.width / 300, 0, 2 * Math.PI);
@@ -255,23 +270,15 @@ function showPickingStep(): void {
   }
   updateControls();
   const step = clicks!.length;
-  if (picking === "board") {
-    statusLine.textContent =
-      `Point ${step + 1} of ${LANDMARKS.length}: click where the wire ` +
-      `between ${LANDMARKS[step].label} meets the outer edge of the double ring.`;
-  } else {
-    statusLine.textContent =
-      step === 0
-        ? "Click the tip of a planted dart, where it enters the board."
-        : "Now click the back end of the same dart.";
-  }
+  statusLine.textContent =
+    `Point ${step + 1} of ${LANDMARKS.length}: click where the wire ` +
+    `between ${LANDMARKS[step].label} meets the outer edge of the double ring.`;
 }
 
 function addPoint(point: Point): void {
   clicks!.push(point);
-  if (clicks!.length < pointsNeeded()) showPickingStep();
-  else if (picking === "board") finishCalibration();
-  else finishDart();
+  if (clicks!.length < LANDMARKS.length) showPickingStep();
+  else finishCalibration();
 }
 
 function finishCalibration(): void {
@@ -289,28 +296,13 @@ function finishCalibration(): void {
     width: cameraCanvas.width,
     height: cameraCanvas.height,
     clicks: clicks!,
-    darts: [],
+    home: clicks!,
     rim: rimOf(still!, clicks!) ?? undefined,
   };
   saveCalibration(calibration);
   viewChanged();
   endPicking();
   statusLine.textContent = "Calibrated. Check the grid; drag its yellow points to adjust it.";
-}
-
-function finishDart(): void {
-  const [tip, tail] = clicks!;
-  calibration = { ...calibration!, darts: [...calibration!.darts, { tip, tail }] };
-  saveCalibration(calibration);
-  endPicking();
-  statusLine.textContent = `Dart direction added (${calibration.darts.length} of ${MAX_DARTS}).`;
-}
-
-function clearDarts(): void {
-  calibration = { ...calibration!, darts: [] };
-  saveCalibration(calibration);
-  updateControls();
-  statusLine.textContent = "Dart directions cleared.";
 }
 
 /** Moves the dragged calibration point to follow the pointer. */
@@ -334,7 +326,9 @@ function finishAdjusting(): void {
   // The former numbers still serve if they are now partly out of view.
   const rim = rimOf(currentFrame(), moved) ?? calibration!.rim;
   beforeRealign = null;
-  calibration = { ...calibration!, clicks: moved, rim };
+  // Adjusted where it was made, not after the camera has been moved.
+  const atHome = JSON.stringify(calibration!.clicks) === JSON.stringify(calibration!.home);
+  calibration = { ...calibration!, clicks: moved, rim, ...(atHome ? { home: moved } : {}) };
   saveCalibration(calibration);
   viewChanged();
   updateControls();
@@ -356,19 +350,75 @@ function realignCalibration(): string {
     return "Board hidden or moved too far: check the grid, and calibrate again if it is off.";
   }
   if (!found.better) return "";
-  const move = carried(calibration.clicks, found.clicks);
-  const darts = calibration.darts.map(({ tip, tail }) => ({ tip: move(tip), tail: move(tail) }));
   beforeRealign = calibration;
-  calibration = { ...calibration, clicks: found.clicks, darts };
+  applyRealignment(frame, found);
+  return `Calibration realigned by ${found.shiftMm.toFixed(1)} mm: check the grid.`;
+}
+
+/** Replaces the calibration by the one found in `frame`. */
+function applyRealignment(frame: ImageData, found: Realignment): void {
+  calibration = { ...calibration!, clicks: found.clicks };
   saveCalibration(calibration);
   map = samplingMap(calibrate(found.clicks));
   rectify(frame, map, viewPixels);
   viewChanged();
   updateControls();
-  return `Calibration realigned by ${found.shiftMm.toFixed(1)} mm: check the grid.`;
+}
+
+/** Whether the calibration is to be checked against the camera now. */
+function liveChecking(): boolean {
+  return (
+    liveBox.checked &&
+    !cameraSection.hidden &&
+    frameReady &&
+    !clicks &&
+    !adjusting &&
+    Boolean(calibration?.rim)
+  );
+}
+
+/** Follows small moves of the camera, and says whether the calibration fits. */
+function checkLive(): void {
+  const frame = currentFrame();
+  const found = locate(frame, calibration!, calibration!.rim!);
+  const state = liveCheck.see(found);
+  if (state === "moved") {
+    // Undoing goes back to before the first of a run of live moves.
+    beforeRealign ??= calibration;
+    applyRealignment(frame, found!);
+  }
+  liveState = state;
+}
+
+/** Looks for the board where the player says its bull is. */
+function pointAtBoard(bull: Point): void {
+  const frame = currentFrame();
+  const found = locateAt(frame, calibration!, calibration!.rim!, bull);
+  if (!found) {
+    statusLine.textContent = "No board found there: tap the centre of the bull, or calibrate again.";
+    return;
+  }
+  beforeRealign ??= calibration;
+  applyRealignment(frame, found);
+  statusLine.textContent = "Board found where you tapped.";
+}
+
+/** Draws on the camera image where the calibration expects the board. */
+function drawOutline(): void {
+  // Lost: where to put the board back is where it was calibrated.
+  const { clicks: last, home } = calibration!;
+  const boardToCamera = calibrate(liveState === "lost" ? (home ?? last) : last);
+  drawGrid(
+    cameraContext,
+    (point) => applyHomography(boardToCamera, viewToBoard(point)),
+    liveState === "ok" ? "#3ddc84" : "#ffc93c",
+    cameraCanvas.width / 640,
+  );
 }
 
 function undoRealign(): void {
+  // Otherwise the next live check would redo it.
+  liveBox.checked = false;
   calibration = beforeRealign!;
   beforeRealign = null;
   saveCalibration(calibration);
@@ -416,7 +466,6 @@ function shoot(): Shot | null {
     view: view.split(",")[1],
     calibration,
     boardToCamera: [...calibrate(calibration.clicks)],
-    dartsInView: dartsInView(calibration),
   };
 }
 
@@ -446,16 +495,12 @@ function drawRectified(
   drawGrid(context, project);
 }
 
-/**
- * The calibration check, with the clicked darts and the points that can be
- * dragged on it.
- */
+/** The calibration check, with the points that can be dragged on it. */
 function drawPreview(): void {
   const project = adjusting
     ? outlineProjection(calibration!.clicks, adjusting.clicks)
     : undefined;
   drawRectified(previewContext, project);
-  drawDarts(previewContext, dartsInView(calibration!));
   drawHandles(previewContext, project ? HANDLES.map(project) : HANDLES);
 }
 
@@ -482,9 +527,21 @@ function refresh(): void {
     if (map) {
       const frame = cameraContext.getImageData(0, 0, cameraCanvas.width, cameraCanvas.height);
       rectify(frame, map, viewPixels);
-      game!.watch(viewPixels, dartsInView(calibration!));
+      game!.watch(viewPixels, viewpoint);
+    }
+    if (liveChecking() && performance.now() >= nextLiveCheck) {
+      checkLive();
+      // Counted from the end of the check, which is slow on a small device.
+      nextLiveCheck = performance.now() + (liveState === "lost" ? LOST_MS : LIVE_MS);
+    }
+    // After the frame has been read, so that nothing reads the outline.
+    if (liveChecking()) {
+      cameraContext.drawImage(video, 0, 0);
+      drawOutline();
     }
   }
+  liveLine.hidden = !liveChecking() || liveState === null;
+  if (!liveLine.hidden) liveLine.textContent = LIVE_MESSAGES[liveState!];
   drawView();
   // The whole width is for the frame while points are picked on it.
   previewCanvas.hidden = !map || clicks !== null;
@@ -518,13 +575,11 @@ startButton.addEventListener("click", () => {
 cameraSelect.addEventListener("change", () => {
   if (cameraOn) void startCamera(cameraSelect.value);
 });
-calibrateButton.addEventListener("click", () => startPicking("board"));
+calibrateButton.addEventListener("click", startPicking);
 realignButton.addEventListener("click", () => {
   statusLine.textContent = realignCalibration() || "Calibration unchanged: no clear move seen.";
 });
 undoRealignButton.addEventListener("click", undoRealign);
-addDartButton.addEventListener("click", () => startPicking("dart"));
-clearDartsButton.addEventListener("click", clearDarts);
 captureButton.addEventListener("click", capture);
 undoButton.addEventListener("click", () => {
   clicks?.pop();
@@ -571,8 +626,9 @@ cameraCanvas.addEventListener("pointermove", aimAtFrame);
 cameraCanvas.addEventListener("pointerleave", () => (loupeCanvas.hidden = true));
 // On release, so that a finger can be slid onto the target using the loupe.
 cameraCanvas.addEventListener("pointerup", (event) => {
-  if (!clicks || event.button !== 0) return;
-  addPoint(canvasPoint(cameraCanvas, event));
+  if (event.button !== 0) return;
+  if (clicks) addPoint(canvasPoint(cameraCanvas, event));
+  else if (liveChecking()) pointAtBoard(canvasPoint(cameraCanvas, event));
 });
 // Fired when the frames change size, for example when a phone is turned.
 video.addEventListener("resize", () => {

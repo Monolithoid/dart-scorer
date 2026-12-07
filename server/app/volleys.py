@@ -66,12 +66,10 @@ class Shot(BaseModel):
     # JPEG images in base64: the whole frame and the rectified view.
     camera: str = Field(max_length=MAX_IMAGE)
     view: str = Field(max_length=MAX_IMAGE)
-    # Camera, frame size, clicked points and dart directions, in camera pixels.
+    # Camera, frame size and clicked points, in camera pixels.
     calibration: dict[str, Any]
     # The correction applied: from board millimetres to camera pixels, row major.
     boardToCamera: list[float] = Field(min_length=9, max_length=9)
-    # The dart directions in view pixels.
-    dartsInView: list[dict[str, Any]] = Field(max_length=3)
     # State of the auto detection; "off" without it.
     detection: str = Field(max_length=20)
 
