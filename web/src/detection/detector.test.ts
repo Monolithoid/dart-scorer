@@ -80,6 +80,16 @@ describe("Detector", () => {
     expect(detector.state).toBe("unset");
   });
 
+  it("knows whether the board was last seen empty", () => {
+    expect(new Detector().seenEmpty).toBe(false);
+    const detector = started();
+    expect(detector.seenEmpty).toBe(true);
+    show(detector, one);
+    expect(detector.seenEmpty).toBe(false);
+    show(detector, empty);
+    expect(detector.seenEmpty).toBe(true);
+  });
+
   it("watches again when the volley is reopened", () => {
     const detector = started();
     show(detector, one);

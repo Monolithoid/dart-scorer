@@ -52,6 +52,11 @@ export interface GamePanel {
   /** To call when the camera or its calibration changes. */
   restartDetection(): void;
   /**
+   * The calibration has followed a move of the camera: detection goes on by
+   * itself if the board was empty, else it waits to be told so.
+   */
+  cameraRealigned(): void;
+  /**
    * Enters darts read by someone else in the volley, only if it is still empty:
    * what the player entered is never replaced. Nothing is entered while auto
    * detection is on, which would count the same darts again.
@@ -232,6 +237,16 @@ export function gamePanel(
     newVolley(Boolean(saved?.match.current.length));
     guide?.sync();
     showCue();
+  }
+
+  function cameraRealigned(): void {
+    const empty = autoDetect.checked && !saved?.match.current.length && detector.seenEmpty;
+    restartDetection();
+    if (empty) {
+      detector.start();
+      detectionLine.textContent = DETECTION_MESSAGES[detector.state];
+      showCue();
+    }
   }
 
   /** What went wrong with the last drafting dart. */
@@ -635,6 +650,7 @@ export function gamePanel(
   return {
     active: () => saved !== null,
     restartDetection,
+    cameraRealigned,
     fill(read) {
       if (!saved || isDrafting(saved) || aiming || autoDetect.checked) return 0;
       const { match } = saved;
