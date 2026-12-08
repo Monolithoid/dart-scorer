@@ -684,7 +684,7 @@ legend + .group {
 }
 
 /* On a wide screen, the game takes the screen and nothing more. */
-@media (min-width: 56rem) {
+@media (min-width: 56rem), (orientation: landscape) and (max-height: 32rem) {
   body:has(#tab-game:not([hidden]) #play:not([hidden])) {
     display: flex;
     flex-direction: column;
@@ -715,7 +715,7 @@ legend + .group {
   }
 
   .table {
-    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-columns: minmax(0, 1fr) min(24rem, 50%);
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
@@ -816,6 +816,12 @@ kbd {
   }
 }
 
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .detection {
   display: flex;
   flex-wrap: wrap;
@@ -857,7 +863,7 @@ kbd {
 }
 
 /* A screen that is not tall, as on most laptops: everything closer together. */
-@media (min-width: 56rem) and (max-height: 56rem) {
+@media (min-width: 56rem) and (max-height: 56rem), (orientation: landscape) and (max-height: 32rem) {
   body:has(#tab-game:not([hidden]) #play:not([hidden])) .top-inner {
     padding-block: 0.2rem;
   }
@@ -896,6 +902,91 @@ kbd {
   .console .detection {
     gap: 0.25rem 0.5rem;
     padding-top: 0.3rem;
+  }
+}
+
+/* A phone: the header and the controls leave their room to the board. */
+@media (max-width: 32rem), (orientation: landscape) and (max-height: 32rem) {
+  /* The title and the account stay on the other tabs. */
+  body:has(#tab-camera:not([hidden]), #tab-game:not([hidden])) :is(h1, #account) {
+    display: none;
+  }
+
+  .top-inner {
+    justify-content: center;
+    padding: 0.3rem 0.5rem;
+  }
+
+  main {
+    padding: 0.5rem;
+  }
+
+  .banner {
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.75rem;
+  }
+
+  .toolbar {
+    gap: 0.35rem 1rem;
+    margin-bottom: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .toolbar legend {
+    display: none;
+  }
+
+  .toolbar .controls {
+    gap: 0.35rem;
+  }
+
+  .toolbar button {
+    padding: 0 0.7rem;
+  }
+
+  #note {
+    width: 9rem;
+  }
+
+  .console {
+    gap: 0.4rem;
+    padding: 0.5rem;
+  }
+
+  .console .actions {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.35rem;
+  }
+
+  .console .actions button {
+    padding: 0 0.25rem;
+  }
+
+  .console .actions .wide {
+    min-height: 2.75rem;
+  }
+
+  #volley {
+    font-size: 1.1rem;
+  }
+
+  #darts button {
+    min-height: 2.75rem;
+  }
+
+  #scores span {
+    font-size: 1.1rem;
+  }
+
+  #scores strong {
+    font-size: 1.6rem;
+  }
+}
+
+/* Held upright, the board leaves room for the buttons under it. */
+@media (max-width: 32rem) and (orientation: portrait) {
+  #view {
+    width: min(100%, max(14rem, calc(100dvh - 24rem)));
   }
 }
 

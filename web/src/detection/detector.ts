@@ -52,6 +52,12 @@ export class Detector {
     return this.adopting;
   }
 
+  /** Whether the board was last seen, or said to be, without any dart. */
+  get seenEmpty(): boolean {
+    if (this.state === "starting") return true;
+    return this.empty !== null && !this.occupied && !this.adopting;
+  }
+
   /** The board has no darts now: the next still image shows it empty. */
   start(): void {
     this.reset();

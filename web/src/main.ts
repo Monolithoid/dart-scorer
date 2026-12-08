@@ -22,6 +22,9 @@ const REFRESH_MS = 100;
 const LIVE_MS = 700;
 /** Longer while the board is lost: those searches freeze a phone for a while. */
 const LOST_MS = 2000;
+/** Pause between two checks during a game, leaving time to the detection. */
+const GAME_MS = 2000;
+const GAME_LOST = "Board not found: open the Camera tab and tap its bull.";
 const LIVE_MESSAGES: Record<LiveState, string> = {
   ok: "OK: the calibration fits the board.",
   checking: "Checking the calibration…",
@@ -48,6 +51,9 @@ const noteInput = element<HTMLInputElement>("#note");
 const liveBox = element<HTMLInputElement>("#live");
 const liveLine = element<HTMLParagraphElement>("#live-state");
 const cameraSection = element<HTMLElement>("#tab-camera");
+const gameSection = element<HTMLElement>("#tab-game");
+const gameRealignButton = element<HTMLButtonElement>("#game-realign");
+const gameNote = element<HTMLParagraphElement>("#game-realign-state");
 const cameraSelect = element<HTMLSelectElement>("#camera");
 const cameraCanvas = element<HTMLCanvasElement>("#frame");
 const viewCanvas = element<HTMLCanvasElement>("#view");
@@ -111,14 +117,18 @@ var game: GamePanel | undefined = gamePanel(
   () => viewJpeg(),
 );
 
-/** What was seen on the board no longer fits the view. */
-function viewChanged(): void {
+/**
+ * What was seen on the board no longer fits the view.
+ * @param realigned whether the calibration only followed a move of the camera.
+ */
+function viewChanged(realigned = false): void {
   viewpoint = calibration
     ? viewpointOf(calibrate(calibration.clicks), calibration.width, calibration.height)
     : null;
   liveCheck.reset();
   liveState = null;
-  game?.restartDetection();
+  if (realigned) game?.cameraRealigned();
+  else game?.restartDetection();
   opinion?.clear();
 }
 
@@ -166,8 +176,11 @@ function setUpFrame(): void {
   const { videoWidth: width, videoHeight: height } = video;
   cameraCanvas.width = width;
   cameraCanvas.height = height;
-  // Keeps the whole frame on screen, so that every point can be clicked.
-  cameraCanvas.style.maxWidth = `min(100%, calc((100vh - 21rem) * ${width / height}))`;
+  // Keeps the whole frame on screen, so that every point can be clicked; on a
+  // low screen, such as a phone held sideways, it may take most of the height.
+  const room = "max(100vh - 21rem, min(80vh, 20rem))";
+  cameraCanvas.style.maxWidth = `min(100%, calc(${room} * ${width / height}))`;
+  gameNote.textContent = "";
 
   calibration = map = beforeRealign = null;
   const saved = loadCalibration(videoTrack().label, width, height);
@@ -224,6 +237,8 @@ function updateControls(): void {
   const picked = clicks !== null;
   const ready = frameReady && !picked && calibration !== null;
   calibrateButton.disabled = !frameReady;
+  // The frame is touched to pick points; otherwise a finger may scroll over it.
+  cameraCanvas.style.touchAction = picked ? "none" : "pan-x pan-y";
   undoButton.disabled = !clicks?.length;
   cancelButton.disabled = !picked;
   captureButton.disabled = !ready;
@@ -361,7 +376,7 @@ function applyRealignment(frame: ImageData, found: Realignment): void {
   saveCalibration(calibration);
   map = samplingMap(calibrate(found.clicks));
   rectify(frame, map, viewPixels);
-  viewChanged();
+  viewChanged(true);
   updateControls();
 }
 
@@ -369,7 +384,7 @@ function applyRealignment(frame: ImageData, found: Realignment): void {
 function liveChecking(): boolean {
   return (
     liveBox.checked &&
-    !cameraSection.hidden &&
+    (!cameraSection.hidden || (!gameSection.hidden && game!.active())) &&
     frameReady &&
     !clicks &&
     !adjusting &&
@@ -382,12 +397,41 @@ function checkLive(): void {
   const frame = currentFrame();
   const found = locate(frame, calibration!, calibration!.rim!);
   const state = liveCheck.see(found);
-  if (state === "moved") {
+  // During a game, a move must be seen twice: a hand or a dart in the way is
+  // not to replace the calibration.
+  const confirmed = !cameraSection.hidden || liveState === "moved";
+  if (state === "moved" && confirmed) {
     // Undoing goes back to before the first of a run of live moves.
     beforeRealign ??= calibration;
     applyRealignment(frame, found!);
+    gameNote.textContent = "The camera moved: calibration realigned.";
+  } else if (state === "ok") {
+    gameNote.textContent = "Calibration OK.";
+  } else if (state === "lost") {
+    gameNote.textContent = GAME_LOST;
+  } else if (state === "poor") {
+    gameNote.textContent = "Calibration doubtful: check it on the Camera tab.";
   }
   liveState = state;
+}
+
+/** Realigns at once, as asked during a game. */
+function realignInGame(): void {
+  if (!calibration?.rim) {
+    gameNote.textContent = "Calibrate again on the Camera tab to allow realignment.";
+    return;
+  }
+  const frame = currentFrame();
+  const found = locate(frame, calibration, calibration.rim);
+  if (!found) {
+    gameNote.textContent = GAME_LOST;
+  } else if (found.better) {
+    beforeRealign ??= calibration;
+    applyRealignment(frame, found);
+    gameNote.textContent = "Calibration realigned.";
+  } else {
+    gameNote.textContent = "Calibration unchanged: no clear move seen.";
+  }
 }
 
 /** Looks for the board where the player says its bull is. */
@@ -532,14 +576,18 @@ function refresh(): void {
     if (liveChecking() && performance.now() >= nextLiveCheck) {
       checkLive();
       // Counted from the end of the check, which is slow on a small device.
-      nextLiveCheck = performance.now() + (liveState === "lost" ? LOST_MS : LIVE_MS);
+      const pause =
+        liveState === "lost" ? LOST_MS : cameraSection.hidden && liveState !== "moved" ? GAME_MS : LIVE_MS;
+      nextLiveCheck = performance.now() + pause;
     }
     // After the frame has been read, so that nothing reads the outline.
-    if (liveChecking()) {
+    if (liveChecking() && !cameraSection.hidden) {
       cameraContext.drawImage(video, 0, 0);
       drawOutline();
     }
   }
+  gameRealignButton.hidden = !map || !frameReady;
+  gameNote.hidden = gameRealignButton.hidden || !gameNote.textContent;
   liveLine.hidden = !liveChecking() || liveState === null;
   if (!liveLine.hidden) liveLine.textContent = LIVE_MESSAGES[liveState!];
   drawView();
@@ -580,6 +628,7 @@ realignButton.addEventListener("click", () => {
   statusLine.textContent = realignCalibration() || "Calibration unchanged: no clear move seen.";
 });
 undoRealignButton.addEventListener("click", undoRealign);
+gameRealignButton.addEventListener("click", realignInGame);
 captureButton.addEventListener("click", capture);
 undoButton.addEventListener("click", () => {
   clicks?.pop();

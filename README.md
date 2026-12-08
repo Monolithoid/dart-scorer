@@ -32,7 +32,12 @@ fitted for a few checks in a row. Move the camera slowly and the outline follows
 as far as small successive realignments can. If the board is lost, tap its bull on
 the camera image, or go back to where you calibrated, with the board on the
 outline. A tap helps only if the board still looks about the same size and angle. **Undo realign** also turns the
-live check off. It does not run during the game on the other tabs.
+live check off.
+
+The live check goes on during a game, less often, and **Realign camera** in the
+**Game** tab does it at once. After a realignment, auto detection resumes by
+itself if the board was empty; otherwise take the darts out and press **Board is
+empty**. Turning a phone from portrait to landscape needs a new calibration.
 
 Auto detection takes the end of a dart towards the point under the camera for its
 tip; the calibration says where that is. Seen nearly front-on, it takes the
