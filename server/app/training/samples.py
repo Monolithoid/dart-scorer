@@ -98,8 +98,11 @@ def volley_samples(folder: Path) -> list[Sample]:
             if shot:
                 add(f"dart-{n}", tips[:n], shot["view"])
     # The entry: the last dart was just entered, every dart is on the board.
+    # Taken when the last dart was entered, not when it was seen: by hand, the darts
+    # may already be out of the board. Fine if a detection or a reading placed one.
+    placed = any(d["origin"] != "hand" for d in first["darts"]) or bool(throws)
     entry = first["shots"].get("entry")
-    if entry:
+    if entry and placed:
         add("entry", tips, entry["view"])
     return found
 

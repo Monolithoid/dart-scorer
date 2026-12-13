@@ -35,6 +35,8 @@ export interface State {
   running: Run | null;
   runs: Run[];
   published: string | null;
+  /** The run in use, even when it is no longer among the latest. */
+  model: Run | null;
 }
 
 interface Field {
@@ -86,6 +88,8 @@ export function trainingPanel(): void {
   const status = find<HTMLParagraphElement>("#training-status");
   const params = find<HTMLElement>("#training-params");
   let state: State | null = null;
+  /** The only timer that follows a run in progress. */
+  let timer: number | undefined;
 
   function say(text: string): void {
     status.textContent = text;
@@ -166,24 +170,33 @@ export function trainingPanel(): void {
     find("#training-running").textContent = running
       ? `Running: ${describeRun(running)}${running.losses?.length ? `, loss ${running.losses.at(-1)}` : ""}`
       : "No run going on.";
-    const used = next.runs.find((run) => run.id === next.published);
+    const used = next.model;
     find("#training-published").textContent = used
       ? `In use: ${used.id}, ${describeTest(used.result?.test)}.`
       : "No model in use yet: the site keeps to the detection without the model.";
-    find<HTMLInputElement>("#training-every").value = String(next.settings.every);
-    if (!keepForm) fillParams(next.settings.params);
+    // What is being typed is not overwritten by the next look at the server.
+    if (!keepForm) {
+      find<HTMLInputElement>("#training-every").value = String(next.settings.every);
+      fillParams(next.settings.params);
+    }
     find<HTMLButtonElement>("#training-reinforce").disabled = Boolean(running) || !next.published;
     find<HTMLButtonElement>("#training-scratch").disabled = Boolean(running);
     find<HTMLButtonElement>("#training-stop").disabled = !running;
     find("#training-runs").replaceChildren(...next.runs.map((run) => runRow(run, run.id === next.published)));
     if (!next.runs.length) find("#training-runs").replaceChildren(line("No run yet."));
     // Follows a run in progress.
-    if (running) setTimeout(() => void refresh(true), 5000);
+    window.clearTimeout(timer);
+    if (running) timer = window.setTimeout(() => void refresh(true), 5000);
   }
 
-  async function call(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<void> {
+  async function call(
+    path: string,
+    body?: unknown,
+    method = body === undefined ? "GET" : "POST",
+    keepForm = true,
+  ): Promise<void> {
     try {
-      show(await api<State>(path, method, body));
+      show(await api<State>(path, method, body), keepForm);
       say("");
     } catch (error) {
       say((error as Error).message);
@@ -193,7 +206,8 @@ export function trainingPanel(): void {
   async function refresh(keepForm: boolean): Promise<void> {
     // Another section may be on screen: no need to ask.
     if (root.hidden) {
-      if (state?.running) setTimeout(() => void refresh(true), 5000);
+      window.clearTimeout(timer);
+      if (state?.running) timer = window.setTimeout(() => void refresh(true), 5000);
       return;
     }
     try {
@@ -211,7 +225,7 @@ export function trainingPanel(): void {
   buildParams();
   find("#training-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    void call("/training/settings", settings(), "PUT").then(() => say("Saved."));
+    void call("/training/settings", settings(), "PUT", false).then(() => say("Saved."));
   });
   find("#training-defaults").addEventListener("click", () => {
     if (state) fillParams(state.defaults);

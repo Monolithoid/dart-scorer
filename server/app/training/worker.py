@@ -27,7 +27,9 @@ def interrupt_stale() -> None:
 
 def work(record: dict) -> int:
     run_id = record["id"]
-    registry.update_run(run_id, status="running")
+    # Cancelled since it was seen: nothing to do.
+    if not registry.claim(run_id):
+        return 0
     # The pretrained weights are downloaded once, into the data directory.
     env = {**os.environ, "TORCH_HOME": str(registry.directory() / "torch")}
     child = subprocess.Popen([sys.executable, "-m", "app.training.trainer", run_id], env=env)

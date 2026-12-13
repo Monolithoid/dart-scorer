@@ -33,7 +33,7 @@ def volley(root: Path, number: int, rng: random.Random) -> None:
         "version": 2,
         "id": identifier,
         "mark": "corrected",
-        "darts": [{"tip": {"x": x, "y": y}, "origin": "hand"} for x, y in tips],
+        "darts": [{"tip": {"x": x, "y": y}, "origin": "detected"} for x, y in tips],
         "closed": False,
         "view": {"size": SIZE, "spanMm": SPAN},
         "shots": {"entry": {"view": "entry-view.jpg"}},
@@ -85,15 +85,74 @@ def test_a_run_trains_saves_and_publishes(data):
     assert registry.new_volleys() == 0
 
 
-def test_a_worse_run_is_not_published(data):
-    for name, f1 in (("a", 0.9), ("b", 0.5)):
+def test_a_run_is_compared_with_the_model_in_use_measured_now(data):
+    for name, f1 in (("a", 0.9), ("b", 0.5), ("c", 0.6)):
         folder = registry.run_directory(name)
         folder.mkdir(parents=True)
         (folder / "run.json").write_text(json.dumps(
             {"id": name, "status": "done", "result": {"test": {"f1": f1, "error_mm": 2}}}))
     assert registry.publish_if_better("a")
-    assert not registry.publish_if_better("b")
+    # The model in use scored 0.9 when it ended; on today's volleys it scores 0.7.
+    assert not registry.publish_if_better("b", {"f1": 0.7, "error_mm": 2})
     assert registry.published_run() == "a"
+    assert not registry.publish_if_better("c", {"f1": 0.6, "error_mm": 2})
+    assert registry.publish_if_better("c", {"f1": 0.55, "error_mm": 2})
+    assert registry.published_run() == "c"
+
+
+def test_a_damaged_history_is_not_replaced(data):
+    registry.directory().mkdir(parents=True)
+    (registry.directory() / "published.json").write_text("{not json")
+    folder = registry.run_directory("a")
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(json.dumps({"id": "a", "status": "done"}))
+    with pytest.raises(ValueError):
+        registry.publish("a", "test")
+    assert (registry.directory() / "published.json").read_text() == "{not json"
+
+
+def test_a_stopped_or_failed_run_does_not_start_again_by_itself(data):
+    registry.write_settings(Settings(every=5))
+    first = registry.start("scratch", "test")
+    registry.update_run(first["id"], status="done", result={"test": {"f1": 0.5, "error_mm": 2}})
+    registry.publish(first["id"], "test")
+    assert registry.new_volleys() == 0
+    # Volleys come: a reinforcement starts, fails, and does not start again.
+    rng = random.Random(9)
+    for number in range(100, 140):
+        volley(data, number, rng)
+    assert registry.new_volleys() >= 5
+    run = registry.maybe_reinforce()
+    assert run is not None
+    registry.update_run(run["id"], status="failed", error="boom")
+    assert registry.new_volleys() == 0
+    assert registry.maybe_reinforce() is None
+
+
+def test_two_runs_asked_in_the_same_second_keep_their_own_id(data):
+    one = registry.start("scratch", "a")
+    registry.update_run(one["id"], status="stopped")
+    two = registry.start("scratch", "b")
+    assert one["id"] != two["id"]
+    assert registry.read_run(one["id"])["status"] == "stopped"
+
+
+def test_a_worker_leaves_a_run_cancelled_in_the_meantime(data):
+    run = registry.start("scratch", "a")
+    registry.update_run(run["id"], status="stopped")
+    assert not registry.claim(run["id"])
+    assert registry.read_run(run["id"])["status"] == "stopped"
+
+
+def test_a_hand_entered_volley_gives_no_entry_shot(tmp_path, monkeypatch):
+    from test_training_samples import write
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    write(tmp_path, "a", orderCertain=False, throws=None)
+    assert samples.all_samples() == []
+    write(tmp_path, "b", orderCertain=False, throws=None,
+          darts=[{"tip": {"x": 1, "y": 2}, "origin": "detected"}])
+    assert [s.shot for s in samples.all_samples()] == ["entry"]
 
 
 def test_the_worker_does_the_waiting_run(data, monkeypatch):

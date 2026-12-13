@@ -28,7 +28,7 @@ class Params(BaseModel):
     threshold: float = Field(0.3, gt=0, lt=1)
     tolerance_mm: float = Field(6, gt=0, le=50)
     # Processor threads the training uses; the rest stays for the site.
-    threads: int = Field(4, ge=1, le=64)
+    threads: int = Field(2, ge=1, le=64)
     seed: int = 1
 
 

@@ -153,6 +153,8 @@ def train(
                 views.append(view)
                 tips.append(group)
             span = train_samples[picked[0]].span
+            if any(train_samples[i].span != span for i in picked):
+                raise RuntimeError("The views do not all span the same width.")
             goal = targets(tips, size, span, params.sigma)
             heat, offset = net(normalise(torch.stack(views)))
             loss = loss_function(heat, offset, goal)
@@ -181,6 +183,18 @@ def export_onnx(net: TipNet, path: Path, size: int) -> None:
         opset_version=18,
         dynamo=False,
     )
+
+
+def baseline(test_samples: list[Sample], params: Params) -> dict | None:
+    """The model in use, measured now like the new one: same volleys, same settings.
+    The results kept with a run were measured on the test volleys of that day."""
+    state = registry.published_state()
+    if state is None or not test_samples:
+        return None
+    net = TipNet(pretrained=False)
+    net.load_state_dict(state)
+    size = params.input_size
+    return evaluate(net, test_samples, [load_image(s, size) for s in test_samples], params)
 
 
 def run(run_id: str) -> None:
@@ -215,7 +229,7 @@ def run(run_id: str) -> None:
             test_volleys=len({s.volley for s in test_samples}),
             samples=len(train_samples),
         )
-        registry.publish_if_better(run_id)
+        registry.publish_if_better(run_id, baseline(test_samples, params))
     except registry.Stopped:
         registry.update_run(run_id, status="stopped")
     except Exception as error:

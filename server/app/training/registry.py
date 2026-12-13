@@ -10,10 +10,12 @@ run by writing it as "queued"; the worker of the training image, which shares th
 data directory, does it and keeps the run up to date. One run at a time.
 """
 
+import fcntl
 import json
 import secrets
 import threading
-from datetime import UTC, datetime
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -45,6 +47,29 @@ def run_directory(run_id: str) -> Path:
 STALE_SECONDS = 300
 
 
+_held = threading.local()
+
+
+@contextmanager
+def locked():
+    """Excludes the other threads, and the other containers: the site and the training
+    share the directory, and each change of a run is read, changed and written."""
+    if getattr(_held, "depth", 0):
+        # Already held by this thread.
+        yield
+        return
+    with _lock:
+        directory().mkdir(parents=True, exist_ok=True)
+        with (directory() / ".lock").open("a") as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            _held.depth = 1
+            try:
+                yield
+            finally:
+                _held.depth = 0
+                fcntl.flock(file, fcntl.LOCK_UN)
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -64,7 +89,7 @@ def read_settings() -> Settings:
 
 
 def write_settings(settings: Settings) -> None:
-    with _lock:
+    with locked():
         _write(directory() / "settings.json", settings.model_dump(mode="json"))
 
 
@@ -76,10 +101,20 @@ def read_run(run_id: str) -> dict[str, Any]:
 
 
 def update_run(run_id: str, **changes: Any) -> None:
-    with _lock:
+    with locked():
         record = read_run(run_id)
         record.update(changes, updated=_now())
         _write(run_directory(run_id) / "run.json", record)
+
+
+def claim(run_id: str) -> bool:
+    """For the worker: takes a run that still waits. False if it was cancelled."""
+    with locked():
+        record = read_run(run_id)
+        if record["status"] != "queued":
+            return False
+        _write(run_directory(run_id) / "run.json", {**record, "status": "running", "updated": _now()})
+        return True
 
 
 def list_runs() -> list[dict[str, Any]]:
@@ -121,20 +156,29 @@ def stop() -> bool:
     record = running()
     if record is None:
         return False
-    if record["status"] == "queued":
-        update_run(record["id"], status="stopped")
-    else:
-        (run_directory(record["id"]) / "stop").write_text("stop")
+    with locked():
+        # Read again: the worker may have taken the run since.
+        if read_run(record["id"])["status"] == "queued":
+            update_run(record["id"], status="stopped")
+        else:
+            (run_directory(record["id"]) / "stop").write_text("stop")
     return True
 
 
 # Models.
 
 
-def published() -> list[dict[str, Any]]:
+def published(strict: bool = False) -> list[dict[str, Any]]:
+    """The models put in use, the latest last. Unreadable: empty, or an error if strict,
+    so that a damaged list is never replaced by a list of one."""
+    path = directory() / "published.json"
+    if not path.exists():
+        return []
     try:
-        return json.loads((directory() / "published.json").read_text("utf-8"))
+        return json.loads(path.read_text("utf-8"))
     except (OSError, ValueError):
+        if strict:
+            raise
         return []
 
 
@@ -148,28 +192,31 @@ def publish(run_id: str, reason: str) -> None:
     record = read_run(run_id)
     if record["status"] != "done":
         raise ValueError("Only a finished run can be published.")
-    with _lock:
-        _write(directory() / "published.json", [*published(), {"run": run_id, "time": _now(), "reason": reason}])
+    with locked():
+        _write(
+            directory() / "published.json",
+            [*published(strict=True), {"run": run_id, "time": _now(), "reason": reason}],
+        )
 
 
-def _better(candidate: dict[str, Any], current: dict[str, Any]) -> bool:
-    new, old = candidate["result"]["test"], current["result"]["test"]
-    if not new:
+def better(candidate: dict[str, Any] | None, current: dict[str, Any] | None) -> bool:
+    """Whether test results (measured together, on the same volleys) favour the candidate."""
+    if not candidate:
         return False
-    if not old:
+    if not current:
         return True
-    if new["f1"] != old["f1"]:
-        return new["f1"] > old["f1"]
-    return (new["error_mm"] or 1e9) < (old["error_mm"] or 1e9)
+    if candidate["f1"] != current["f1"]:
+        return candidate["f1"] > current["f1"]
+    return (candidate["error_mm"] or 1e9) < (current["error_mm"] or 1e9)
 
 
-def publish_if_better(run_id: str) -> bool:
-    """The first model is published; a later one only if it does better on the test."""
-    current = published_run()
-    if current is None:
+def publish_if_better(run_id: str, baseline: dict[str, Any] | None = None) -> bool:
+    """The first model is published. A later one only if it does better than the one in
+    use, both measured now, on the same test volleys: `baseline` is the one in use."""
+    if published_run() is None:
         publish(run_id, "first model")
         return True
-    if _better(read_run(run_id), read_run(current)):
+    if better(read_run(run_id)["result"]["test"], baseline):
         publish(run_id, "better on the test")
         return True
     return False
@@ -197,34 +244,41 @@ def latest_state() -> dict | None:
 
 
 def new_volleys() -> int:
-    """Volleys that can train the model and that no finished run has learned from."""
-    learned: set[str] = set()
+    """Volleys that can train the model and that no run was started with. A run that
+    failed or was stopped counts: nothing starts again until new volleys come."""
+    seen: set[str] = set()
     for record in list_runs():
-        if record["status"] == "done":
-            learned.update(record.get("volleys", []))
+        seen.update(record.get("volleys", []))
     train, _ = samples.split(samples.all_samples())
-    return len({s.volley for s in train} - learned)
+    return len({s.volley for s in train} - seen)
 
 
 def start(kind: Kind, trigger: str) -> dict[str, Any]:
     """Asks for a run, that the training image does. Raises Busy if one is going on."""
-    if running() is not None:
-        raise Busy
-    settings = read_settings()
-    # Reinforcing needs a model to start from.
-    if kind == "reinforce" and published_run() is None and not any(r["status"] == "done" for r in list_runs()):
-        kind = "scratch"
-    run_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
-    record = {
-        "id": run_id,
-        "kind": kind,
-        "trigger": trigger,
-        "status": "queued",
-        "created": _now(),
-        "params": settings.params.model_dump(mode="json"),
-    }
-    _write(run_directory(run_id) / "run.json", {**record, "updated": _now()})
-    return read_run(run_id)
+    with locked():
+        if running() is not None:
+            raise Busy
+        settings = read_settings()
+        # Reinforcing needs a model to start from.
+        if kind == "reinforce" and published_run() is None and not any(r["status"] == "done" for r in list_runs()):
+            kind = "scratch"
+        train, _ = samples.split(samples.all_samples())
+        when = datetime.now(UTC)
+        # The id is the second; a run asked within the same second takes the next one.
+        while (run_directory(run_id := f"{when:%Y%m%d-%H%M%S}")).exists():
+            when += timedelta(seconds=1)
+        record = {
+            "id": run_id,
+            "kind": kind,
+            "trigger": trigger,
+            "status": "queued",
+            "created": _now(),
+            "updated": _now(),
+            "params": settings.params.model_dump(mode="json"),
+            "volleys": sorted({s.volley for s in train}),
+        }
+        _write(run_directory(run_id) / "run.json", record)
+        return record
 
 
 def next_queued() -> dict[str, Any] | None:

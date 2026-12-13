@@ -28,6 +28,8 @@ class State(BaseModel):
     running: dict[str, Any] | None
     runs: list[dict[str, Any]]
     published: str | None
+    # The run in use, even when it is no longer among the latest runs.
+    model: dict[str, Any] | None
     history: list[dict[str, Any]]
 
 
@@ -45,6 +47,7 @@ def _state() -> State:
     train, test = samples.split(samples.all_samples())
     runs = registry.list_runs()
     running = registry.running()
+    used = registry.published_run()
     return State(
         settings=registry.read_settings(),
         defaults=Params(),
@@ -53,7 +56,8 @@ def _state() -> State:
         new_volleys=registry.new_volleys(),
         running=_summary(running) if running else None,
         runs=[_summary(r) for r in runs[:30]],
-        published=registry.published_run(),
+        published=used,
+        model=_summary(registry.read_run(used)) if used else None,
         history=registry.published()[-30:],
     )
 
