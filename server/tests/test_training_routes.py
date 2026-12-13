@@ -67,21 +67,24 @@ def test_an_unfinished_run_cannot_be_published() -> None:
     assert signed_in(ADMIN).post("/api/training/publish", json={"run": "../../x"}).status_code == 422
 
 
-def test_a_run_starts_in_its_own_process(monkeypatch) -> None:
-    started = []
-
-    class Child:
-        pid = 4242
-
-        def poll(self):
-            return None
-
-    monkeypatch.setattr(registry.subprocess, "Popen", lambda command, **kw: started.append(command) or Child())
+def test_a_run_is_asked_for_and_waits_for_the_worker() -> None:
     client = signed_in(ADMIN)
     state = client.post("/api/training/runs", json={"kind": "scratch"}).json()
     assert state["running"]["status"] == "queued"
-    assert started[0][-2:] == ["app.training.trainer", state["running"]["id"]]
     # One run at a time.
     assert client.post("/api/training/runs", json={"kind": "scratch"}).status_code == 409
-    assert client.post("/api/training/stop").json()["running"]
-    assert (registry.run_directory(state["running"]["id"]) / "stop").exists()
+    assert registry.next_queued()["id"] == state["running"]["id"]
+    # A run that waits is cancelled at once; one that goes on is told to stop.
+    assert client.post("/api/training/stop").json()["running"] is None
+    assert registry.read_run(state["running"]["id"])["status"] == "stopped"
+
+
+def test_a_run_that_nothing_touches_is_dead() -> None:
+    folder = registry.run_directory("20260101-000000")
+    folder.mkdir(parents=True)
+    old = "2026-01-01T00:00:00+00:00"
+    (folder / "run.json").write_text(json.dumps({"id": "20260101-000000", "status": "running", "updated": old}))
+    assert registry.running() is None
+    assert registry.read_run("20260101-000000")["status"] == "interrupted"
+    client = signed_in(ADMIN)
+    assert client.post("/api/training/runs", json={"kind": "scratch"}).status_code == 201

@@ -187,7 +187,7 @@ def run(run_id: str) -> None:
     """Does the run `run_id`: reads its settings, trains, saves, and publishes if better."""
     record = registry.read_run(run_id)
     params = Params.model_validate(record["params"])
-    registry.update_run(run_id, status="running", pid=registry.current_pid())
+    registry.update_run(run_id, status="running")
     try:
         train_samples, test_samples = split(all_samples())
         if not train_samples:

@@ -68,6 +68,7 @@ const FLAG = "flip";
 
 export function describeRun(run: Run): string {
   const kind = run.kind === "scratch" ? "from zero" : "reinforcement";
+  if (run.status === "queued") return `${kind}, waiting for the training container`;
   if (run.status === "running") return `${kind}, epoch ${run.epoch ?? 0}/${run.epochs ?? "?"}`;
   if (run.status === "failed" || run.status === "interrupted") return `${kind}, ${run.status}: ${run.error ?? ""}`;
   return `${kind}, ${run.status}`;

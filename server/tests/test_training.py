@@ -94,3 +94,36 @@ def test_a_worse_run_is_not_published(data):
     assert registry.publish_if_better("a")
     assert not registry.publish_if_better("b")
     assert registry.published_run() == "a"
+
+
+def test_the_worker_does_the_waiting_run(data, monkeypatch):
+    from app.training import worker
+
+    registry.write_settings(Settings())
+    record = registry.start("scratch", "test")
+    done = []
+
+    class Child:
+        def wait(self, timeout=None):
+            # What the trainer does, without the training.
+            registry.update_run(record["id"], status="done", result={"test": {}})
+            done.append(1)
+            return 0
+
+    seen = {}
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda command, env: seen.update(command=command, env=env) or Child())
+    assert worker.work(registry.next_queued()) == 0
+    assert seen["command"][-2:] == ["app.training.trainer", record["id"]]
+    assert seen["env"]["TORCH_HOME"].endswith("training/torch")
+    assert registry.read_run(record["id"])["status"] == "done"
+    assert registry.next_queued() is None
+
+
+def test_the_worker_marks_a_run_of_a_worker_that_is_gone(data):
+    from app.training import worker
+
+    registry.write_settings(Settings())
+    record = registry.start("scratch", "test")
+    registry.update_run(record["id"], status="running")
+    worker.interrupt_stale()
+    assert registry.read_run(record["id"])["status"] == "interrupted"

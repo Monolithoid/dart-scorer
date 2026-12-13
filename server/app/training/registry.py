@@ -5,16 +5,13 @@
       published.json    the models published, the last one is in use
       runs/<id>/        run.json, model.pt, model.onnx
 
-Nothing is ever deleted: a run stays, whatever became of it. Only the server
-process writes here, one run at a time (the runs are processes of their own).
+Nothing is ever deleted: a run stays, whatever became of it. The site asks for a
+run by writing it as "queued"; the worker of the training image, which shares the
+data directory, does it and keeps the run up to date. One run at a time.
 """
 
 import json
-import os
 import secrets
-import signal
-import subprocess
-import sys
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,11 +19,10 @@ from typing import Any, Literal
 
 from app import config
 from app.training import samples
-from app.training.params import Params, Settings
+from app.training.params import Settings
 
 Kind = Literal["scratch", "reinforce"]
 _lock = threading.Lock()
-_process: subprocess.Popen | None = None
 
 
 class Stopped(Exception):
@@ -45,8 +41,8 @@ def run_directory(run_id: str) -> Path:
     return directory() / "runs" / run_id
 
 
-def current_pid() -> int:
-    return os.getpid()
+# A run that has not been touched for so long is dead: the worker beats every minute.
+STALE_SECONDS = 300
 
 
 def _now() -> str:
@@ -82,7 +78,7 @@ def read_run(run_id: str) -> dict[str, Any]:
 def update_run(run_id: str, **changes: Any) -> None:
     with _lock:
         record = read_run(run_id)
-        record.update(changes)
+        record.update(changes, updated=_now())
         _write(run_directory(run_id) / "run.json", record)
 
 
@@ -97,26 +93,23 @@ def list_runs() -> list[dict[str, Any]]:
     return found
 
 
-def _alive(pid: int | None) -> bool:
-    if not pid:
-        return False
+def _age(record: dict[str, Any]) -> float:
     try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
+        return (datetime.now(UTC) - datetime.fromisoformat(record["updated"])).total_seconds()
+    except (KeyError, ValueError):
+        return float("inf")
 
 
 def running() -> dict[str, Any] | None:
-    """The run going on, if any; a run whose process is gone is marked interrupted."""
+    """The run waiting or going on, if any. One that nothing has touched for long
+    is dead, and is marked so. A waiting run is not: the worker may be starting."""
     for record in list_runs():
-        if record["status"] in ("queued", "running"):
-            child = record.get("child")
-            if _process is not None and _process.poll() is None and child == _process.pid:
+        if record["status"] == "queued":
+            return record
+        if record["status"] == "running":
+            if _age(record) <= STALE_SECONDS:
                 return record
-            if _alive(child) and child != os.getpid():
-                return record
-            update_run(record["id"], status="interrupted", error="The server stopped during the run.")
+            update_run(record["id"], status="interrupted", error="The training stopped during the run.")
     return None
 
 
@@ -128,7 +121,10 @@ def stop() -> bool:
     record = running()
     if record is None:
         return False
-    (run_directory(record["id"]) / "stop").write_text("stop")
+    if record["status"] == "queued":
+        update_run(record["id"], status="stopped")
+    else:
+        (run_directory(record["id"]) / "stop").write_text("stop")
     return True
 
 
@@ -211,13 +207,12 @@ def new_volleys() -> int:
 
 
 def start(kind: Kind, trigger: str) -> dict[str, Any]:
-    """Starts a run in a process of its own. Raises Busy if one is going on."""
-    global _process
+    """Asks for a run, that the training image does. Raises Busy if one is going on."""
     if running() is not None:
         raise Busy
     settings = read_settings()
     # Reinforcing needs a model to start from.
-    if kind == "reinforce" and published_run() is None and latest_state() is None:
+    if kind == "reinforce" and published_run() is None and not any(r["status"] == "done" for r in list_runs()):
         kind = "scratch"
     run_id = f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
     record = {
@@ -228,17 +223,14 @@ def start(kind: Kind, trigger: str) -> dict[str, Any]:
         "created": _now(),
         "params": settings.params.model_dump(mode="json"),
     }
-    _write(run_directory(run_id) / "run.json", record)
-    log = (run_directory(run_id) / "log.txt").open("w")
-    _process = subprocess.Popen(
-        [sys.executable, "-m", "app.training.trainer", run_id],
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        env={**os.environ, "TORCH_HOME": str(directory() / "torch")},
-        cwd=Path(__file__).parents[2],
-    )
-    update_run(run_id, child=_process.pid)
+    _write(run_directory(run_id) / "run.json", {**record, "updated": _now()})
     return read_run(run_id)
+
+
+def next_queued() -> dict[str, Any] | None:
+    """For the worker: the oldest run that waits."""
+    waiting = [r for r in list_runs() if r["status"] == "queued"]
+    return waiting[-1] if waiting else None
 
 
 def maybe_reinforce() -> dict[str, Any] | None:
@@ -255,11 +247,3 @@ def maybe_reinforce() -> dict[str, Any] | None:
         return start("reinforce", f"{settings.every} new volleys")
     except Busy:
         return None
-
-
-def terminate() -> None:
-    if _process is not None and _process.poll() is None:
-        _process.send_signal(signal.SIGTERM)
-
-
-__all__ = ["Params"]

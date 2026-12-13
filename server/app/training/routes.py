@@ -33,7 +33,7 @@ class State(BaseModel):
 
 def _summary(record: dict[str, Any]) -> dict[str, Any]:
     """A run without its long lists."""
-    short = {k: v for k, v in record.items() if k not in ("volleys", "history", "child")}
+    short = {k: v for k, v in record.items() if k not in ("volleys", "history")}
     if "result" in record:
         short["result"] = {"test": record["result"].get("test"), "seconds": record["result"].get("seconds")}
     if "history" in record:
