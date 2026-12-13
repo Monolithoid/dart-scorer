@@ -2,6 +2,7 @@
 
 import { adminPanel } from "./admin-panel";
 import { session, signOut } from "./session";
+import { trainingPanel } from "./training-panel";
 import { visionSettings } from "./vision-settings";
 
 function element(selector: string): HTMLElement {
@@ -16,10 +17,11 @@ async function start(): Promise<void> {
   element("#sign-out").addEventListener("click", () => {
     signOut().catch((error: Error) => alert(`Sign out failed: ${error.message}`));
   });
-  element('nav [data-tab="admin"]').hidden = !user.admin;
+  element('nav [data-tab="admin"]').hidden = element('nav [data-tab="training"]').hidden = !user.admin;
   element("#account").hidden = element("nav").hidden = element("main").hidden = false;
   if (user.admin) {
     adminPanel();
+    trainingPanel();
     // Only the volleys of administrators are recorded.
     element("#recording").hidden = false;
     void visionSettings();

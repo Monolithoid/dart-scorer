@@ -564,6 +564,62 @@ legend + .group {
   color: var(--muted);
 }
 
+/* Training tab. */
+
+#tab-training {
+  display: grid;
+  gap: 1rem;
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+#tab-training p {
+  margin: 0 0 0.5rem;
+}
+
+#tab-training form {
+  display: grid;
+  gap: 1rem;
+}
+
+.param {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.param input {
+  max-width: 12rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.param small,
+#training-runs small {
+  color: var(--muted);
+}
+
+#training-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#training-runs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 /* Game tab. */
 
 #scores,

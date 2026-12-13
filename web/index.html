@@ -17,6 +17,7 @@
           <a href="#players" data-tab="players">Players</a>
           <a href="#game" data-tab="game">Game</a>
           <a href="#admin" data-tab="admin" hidden>Admin</a>
+          <a href="#training" data-tab="training" hidden>Training</a>
         </nav>
         <div id="account" hidden>
           <span id="user"></span>
@@ -197,6 +198,43 @@
             <input id="vision-positions" type="checkbox" disabled /> Also ask where the darts are
           </label>
           <p id="vision-status" class="banner" role="status" hidden></p>
+        </fieldset>
+      </section>
+
+      <section id="tab-training" aria-label="Training of the model" hidden>
+        <div class="card">
+          <p id="training-volleys"></p>
+          <p id="training-published"></p>
+          <p id="training-running"></p>
+          <p id="training-status" class="banner" role="status" hidden></p>
+          <div class="controls">
+            <button id="training-reinforce" type="button" class="primary" disabled>Reinforce now</button>
+            <button id="training-scratch" type="button" disabled>Start again from zero</button>
+            <button id="training-stop" type="button" disabled>Stop</button>
+          </div>
+        </div>
+        <form id="training-form" class="card">
+          <fieldset>
+            <legend>Pace</legend>
+            <label class="param">
+              <span>New volleys between two reinforcements</span>
+              <input id="training-every" type="number" min="0" step="1" required />
+              <small>0 turns the automatic reinforcement off. The first model is started by hand.</small>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Network and training</legend>
+            <div id="training-params"></div>
+          </fieldset>
+          <div class="controls">
+            <button type="submit" class="primary">Save</button>
+            <button id="training-defaults" type="button">Default values</button>
+          </div>
+          <p><small>The parameters apply from the next run.</small></p>
+        </form>
+        <fieldset class="card">
+          <legend>Runs</legend>
+          <ul id="training-runs" aria-label="Runs"></ul>
         </fieldset>
       </section>
     </main>
