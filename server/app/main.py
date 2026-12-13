@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app import admin, auth, vision, volleys
+from app.training import routes as training
 
 # No generated documentation: it would describe the API to anyone.
 app = FastAPI(title="Dart Scorer", docs_url=None, redoc_url=None, openapi_url=None)
@@ -15,6 +16,8 @@ app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(vision.router)
 app.include_router(volleys.router)
+app.include_router(training.admin)
+app.include_router(training.public)
 
 
 @app.get("/api/health")
