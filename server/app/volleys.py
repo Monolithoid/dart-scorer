@@ -10,6 +10,7 @@ did not finish: readers skip them.
 import base64
 import binascii
 import json
+import logging
 import secrets
 import shutil
 import threading
@@ -23,6 +24,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app import config
 from app.auth import administrator
+from app.training import registry as training
 
 # Change it whenever the content of a record changes meaning.
 VERSION = 2
@@ -157,6 +159,11 @@ def add_volley(volley: Volley) -> None:
             aside.rename(target)
         finally:
             shutil.rmtree(aside, ignore_errors=True)
+    # Enough new volleys start a reinforcement, if the administrator asked for it.
+    try:
+        training.maybe_reinforce()
+    except Exception:  # noqa: BLE001 - the volley is recorded, whatever happens next
+        logging.getLogger(__name__).exception("The reinforcement did not start.")
 
 
 @router.post("/{volley_id}/revisions", status_code=204)

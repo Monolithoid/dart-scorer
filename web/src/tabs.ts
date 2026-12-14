@@ -1,6 +1,6 @@
 /** The sections of the page, one on screen at a time, named by the URL hash. */
 
-export const TABS = ["camera", "players", "game", "admin"] as const;
+export const TABS = ["camera", "players", "game", "admin", "training"] as const;
 export type Tab = (typeof TABS)[number];
 
 function link(tab: Tab): HTMLElement {

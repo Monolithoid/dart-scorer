@@ -1,0 +1,10 @@
+-r requirements.txt
+# What the training image adds to the site. The CPU builds of torch: the default
+# ones bring the graphics card libraries, a few gigabytes. Torch and torchvision
+# go in pairs, so they are updated together.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+onnx~=1.23
+numpy~=2.5
+pillow~=13.0

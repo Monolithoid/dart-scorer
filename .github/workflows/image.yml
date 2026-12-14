@@ -33,6 +33,14 @@ jobs:
   image:
     needs: test
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # The site, and the training with PyTorch in an image of its own.
+          - target: site
+            name: ""
+          - target: training
+            name: "-training"
     permissions:
       contents: read
       packages: write
@@ -48,7 +56,7 @@ jobs:
       - uses: docker/metadata-action@v6
         id: meta
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository }}${{ matrix.name }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
@@ -56,8 +64,9 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
+          target: ${{ matrix.target }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}

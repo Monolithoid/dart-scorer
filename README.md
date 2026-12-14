@@ -152,9 +152,10 @@ Workspace accounts are accepted.
 
 ## Deployment with Coolify
 
-1. A push to `main` builds the image and publishes it to
-   `ghcr.io/monolithoid/dart-scorer`.
-2. Once, after the first build: make the GitHub package public.
+1. A push to `main` builds two images and publishes them to
+   `ghcr.io/monolithoid/dart-scorer` (the site) and
+   `ghcr.io/monolithoid/dart-scorer-training` (the training, with PyTorch).
+2. Once, after the first build: make both GitHub packages public.
 3. In Coolify, create a resource from this repository with the **Docker Compose**
    build pack (`/docker-compose.yaml`).
 4. Create the data directory on the server, writable by the container user:
@@ -175,3 +176,18 @@ Workspace accounts are accepted.
 | `GOOGLE_CLIENT_ID` | none | OAuth client ID |
 | `ADMIN_EMAILS` | none | Administrators, comma-separated |
 | `VISION_API_KEY` | none | OpenAI API key; empty turns the vision model off |
+| `TRAINING_CPUS` | `2` | Processors the training container may use |
+| `TRAINING_MEMORY` | `6g` | Memory the training container may use |
+
+### Training the model
+
+Administrators have a **Training** page. A small network, pretrained on everyday
+photos, learns where the tips are from the validated volleys, and a reinforcement
+starts by itself after a number of new volleys that the page sets. The first run,
+and any start again from zero, are started from the page.
+
+The training runs in its own container, so the site image stays small. It takes no
+request: it looks in the shared data directory for a waiting run, trains in a
+process of its own, and sleeps again, using about 45 MB when idle. A run that
+needs more than `TRAINING_MEMORY` fails, and the rest of the server is not
+touched. The pretrained weights are downloaded once into the data directory.
